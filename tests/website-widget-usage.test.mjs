@@ -42,6 +42,7 @@ test("Website AI usage is available from desktop and mobile Settings without exp
   assert.match(mobile, /SETTINGS_GROUPS\.filter/);
   assert.match(component, /get_website_widget_usage_summary/);
   assert.match(component, /Usage by website/);
+  assert.match(component, /connectedWebsites/);
   assert.match(component, /Daily token usage/);
   assert.match(component, /Last 7 days/);
   assert.match(component, /Last 12 months/);
