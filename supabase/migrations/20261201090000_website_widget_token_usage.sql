@@ -137,19 +137,19 @@ begin
     'websites', coalesce((
       select jsonb_agg(
         jsonb_build_object(
-          'id', row.id,
-          'name', row.name,
-          'domain', row.domain,
-          'requests', row.requests,
-          'input_tokens', row.input_tokens,
-          'output_tokens', row.output_tokens,
-          'total_tokens', row.total_tokens,
-          'unreported_requests', row.unreported_requests,
-          'last_used_at', row.last_used_at
+          'id', site_row.id,
+          'name', site_row.name,
+          'domain', site_row.domain,
+          'requests', site_row.requests,
+          'input_tokens', site_row.input_tokens,
+          'output_tokens', site_row.output_tokens,
+          'total_tokens', site_row.total_tokens,
+          'unreported_requests', site_row.unreported_requests,
+          'last_used_at', site_row.last_used_at
         )
-        order by row.total_tokens desc, row.name
+        order by site_row.total_tokens desc, site_row.name
       )
-      from website_rows as row
+      from website_rows as site_row
     ), '[]'::jsonb),
     'daily', coalesce((
       select jsonb_agg(
