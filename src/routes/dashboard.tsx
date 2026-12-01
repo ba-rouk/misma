@@ -11,7 +11,6 @@ import {
 import {
   getMismaData,
   getWorkspaceAssets,
-  getVisitorNotifications,
   getWorkspaceLiveUpdates,
   getConversationMessages,
   getConversationActivity,
@@ -2825,13 +2824,10 @@ function Dashboard() {
 
   const refreshVisitorNotifications = () => {
     if (!token) return;
-    Promise.all([
-      getVisitorNotifications({ data: { token } }),
-      getWorkspaceLiveUpdates({ data: { token } }),
-    ])
-      .then(([visitorData, liveData]) => {
-        setUnreadVisitorMessages(visitorData.unreadVisitorMessages ?? []);
-        setUnreadVisitorCount(visitorData.unreadVisitorCount ?? 0);
+    getWorkspaceLiveUpdates({ data: { token } })
+      .then((liveData) => {
+        setUnreadVisitorMessages(liveData.unreadVisitorMessages ?? []);
+        setUnreadVisitorCount(liveData.unreadVisitorCount ?? 0);
         setConnectedWebsites(liveData.websites ?? []);
         setHumanHandoffs(liveData.handoffs ?? []);
         setAllNotifications(liveData.notifications ?? []);
