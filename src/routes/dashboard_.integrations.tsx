@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { getSupabaseClient } from "../lib/supabase";
+import { PasswordVisibilityToggle } from "../components/password-visibility-toggle";
 
 type Website = { id: string; name: string; domain: string; website_url: string; status: string };
 type WorkspaceOption = { id: string; name: string };
@@ -83,6 +84,7 @@ function WebsiteIntegrationsPage() {
   const [deploymentMode, setDeploymentMode] = useState<"automatic" | "manual">("manual");
   const [installResult, setInstallResult] = useState<InstallResult | null>(null);
   const [renderApiKey, setRenderApiKey] = useState("");
+  const [renderApiKeyVisible, setRenderApiKeyVisible] = useState(false);
   const [renderProjects, setRenderProjects] = useState<PlatformProject[]>([]);
   const [renderProjectId, setRenderProjectId] = useState("");
   const [renderWebsiteId, setRenderWebsiteId] = useState("");
@@ -308,6 +310,7 @@ function WebsiteIntegrationsPage() {
     try {
       const result = await invoke("render-connect", { apiKey: renderApiKey.trim() });
       setRenderApiKey("");
+      setRenderApiKeyVisible(false);
       setRenderConnectionId(String(result.platformConnectionId || ""));
       setRenderProjects(Array.isArray(result.projects) ? result.projects as PlatformProject[] : []);
       setRenderProjectId("");
@@ -413,7 +416,10 @@ function WebsiteIntegrationsPage() {
             {!renderConnection ? <>
               <p className="misma-integrations-provider-description">Connect your own Render account. Misma validates the key, encrypts it in Supabase, and lists the services that key can access. Your API key is never shown again or shared with other workspaces.</p>
               <label style={fieldLabel}>Render API key
-                <input type="password" autoComplete="off" value={renderApiKey} onChange={(event) => setRenderApiKey(event.target.value)} placeholder="Paste your Render API key" style={fieldStyle} />
+                <div className="misma-integrations-secret-input">
+                  <input type={renderApiKeyVisible ? "text" : "password"} autoComplete="off" value={renderApiKey} onChange={(event) => setRenderApiKey(event.target.value)} placeholder="Paste your Render API key" style={{ ...fieldStyle, paddingRight: 52 }} />
+                  <PasswordVisibilityToggle visible={renderApiKeyVisible} onToggle={() => setRenderApiKeyVisible((value) => !value)} label="Render API key" className="misma-integrations-secret-toggle" />
+                </div>
               </label>
               <button type="button" onClick={() => void connectRender()} disabled={busy || !renderApiKey.trim()} className="misma-integrations-primary-button">{busy ? "Connecting…" : "Connect Render"}</button>
             </> : <>
