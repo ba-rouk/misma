@@ -1836,24 +1836,19 @@ function Dashboard() {
         throw new Error("Your session has expired. Sign in again before changing your password.");
       }
 
-      const { data: userData, error: userError } = await supabase.auth.getUser();
-      if (userError) throw userError;
-      const currentUser = userData.user;
-      if (!currentUser?.email) {
-        throw new Error("We couldn't verify the email address for this account. Sign in again and retry.");
-      }
-
-      // Re-authenticate with the existing credentials before accepting a password change.
-      const { data: verifiedData, error: verifyError } = await supabase.auth.signInWithPassword({
-        email: currentUser.email,
-        password: accountCurrentPasswordDraft,
+      // Supabase verifies the existing password as part of the same authenticated update.
+      // This keeps the current browser session intact while requiring recent credential proof.
+      const { error } = await supabase.auth.updateUser({
+        password: accountPasswordDraft,
+        current_password: accountCurrentPasswordDraft,
       });
-      if (verifyError || verifiedData.user?.id !== sessionData.session.user.id) {
-        throw new Error("CURRENT_PASSWORD_INCORRECT");
+      if (error) {
+        const details = `${error.message} ${"code" in error ? String(error.code || "") : ""}`.toLowerCase();
+        if (/current[_ ]password|invalid[_ ]credentials|incorrect password|wrong password/.test(details)) {
+          throw new Error("CURRENT_PASSWORD_INCORRECT");
+        }
+        throw error;
       }
-
-      const { error } = await supabase.auth.updateUser({ password: accountPasswordDraft });
-      if (error) throw error;
 
       setAccountCurrentPasswordDraft("");
       setAccountPasswordDraft("");

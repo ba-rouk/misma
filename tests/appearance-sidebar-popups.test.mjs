@@ -36,7 +36,8 @@ test("Help Center mail delivery is addressed to the configured support inbox", a
   const dashboard = await read("../src/routes/dashboard.tsx");
   assert.match(feedback, /const OWNER_EMAIL = "rukundobarouk33@gmail\.com"/);
   assert.match(feedback, /"To: " \+ OWNER_EMAIL/);
-  assert.match(feedback, /"Reply-To: " \+ email/);
+  assert.match(feedback, /"Reply-To: " \+ replyTo/);
+  assert.match(feedback, /replyTo = email/);
   assert.match(dashboard, /functions\.invoke\("misma-feedback"/);
 });
 

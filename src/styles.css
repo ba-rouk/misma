@@ -10868,3 +10868,124 @@ html[data-misma-reduce-motion="true"] *::after {
   color: #17202c;
   background: rgba(100,116,139,.1);
 }
+
+
+/* Landing Ask Misma uses the same compact header, social actions and human handoff
+   treatment as the embeddable website chat widget. */
+.misma-guest-header {
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+  background: #111827;
+}
+.misma-guest-whatsapp,
+.misma-guest-human {
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  color: #fff;
+  cursor: pointer;
+}
+.misma-guest-whatsapp {
+  background: #25D366;
+  text-decoration: none;
+}
+.misma-guest-whatsapp:hover { background: #1fba59; }
+.misma-guest-whatsapp svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+  fill: currentColor;
+}
+.misma-guest-human { background: #ffffff1c; }
+.misma-guest-human:hover,
+.misma-guest-human[aria-expanded="true"] { background: #ffffff30; }
+.misma-guest-human svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+.misma-guest-handoff {
+  flex: none;
+  display: grid;
+  gap: 8px;
+  max-height: 235px;
+  overflow-y: auto;
+  padding: 12px;
+  border-top: 1px solid #e8edf3;
+  background: #fff;
+}
+.misma-guest-handoff-heading strong {
+  display: block;
+  color: #172033;
+  font-size: 13px;
+  font-weight: 700;
+}
+.misma-guest-handoff-heading p {
+  margin: 3px 0 2px;
+  color: #657286;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.misma-guest-handoff input,
+.misma-guest-handoff textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 9px 10px;
+  border: 1px solid #dce2eb;
+  border-radius: 10px;
+  background: #fff;
+  color: #182232;
+  font: 400 12px/1.4 var(--font-sans);
+  outline: none;
+}
+.misma-guest-handoff textarea {
+  min-height: 50px;
+  resize: vertical;
+}
+.misma-guest-handoff input:focus,
+.misma-guest-handoff textarea:focus {
+  border-color: #94a3b8;
+  box-shadow: 0 0 0 2px rgba(100,116,139,.1);
+}
+.misma-guest-handoff input::placeholder,
+.misma-guest-handoff textarea::placeholder { color: #8794a5; }
+.misma-guest-handoff .misma-guest-error {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+.misma-guest-handoff-submit {
+  min-height: 38px;
+  padding: 9px 13px;
+  border: 0;
+  border-radius: 10px;
+  background: #172033;
+  color: #fff;
+  font: 600 12px/1.3 var(--font-sans);
+  cursor: pointer;
+}
+.misma-guest-handoff-submit:hover:not(:disabled) { background: #26354d; }
+.misma-guest-handoff-submit:disabled { opacity: .55; cursor: wait; }
+.misma-guest-close { background: #ffffff1c; }
+.misma-guest-close:focus-visible,
+.misma-guest-human:focus-visible,
+.misma-guest-whatsapp:focus-visible,
+.misma-guest-handoff-submit:focus-visible {
+  outline: 2px solid #8ab4ff;
+  outline-offset: 2px;
+}
+@media (max-width:600px) {
+  .misma-guest-handoff { max-height: 250px; }
+}

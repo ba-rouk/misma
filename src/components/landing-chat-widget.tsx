@@ -1,31 +1,26 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { getSupabaseConfig } from "../lib/supabase";
 import { MismaIcon } from "./misma-icon";
 
 type GuestMessage = { id: string; role: "user" | "ai"; text: string };
 
-function GmailIcon() {
+const OWNER_WHATSAPP_URL =
+  "https://wa.me/250793607387?text=" +
+  encodeURIComponent("Hello Misma, I would like to speak with a person.");
+
+function WhatsAppIcon() {
   return (
-    <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-      <circle cx="24" cy="24" r="23" fill="#fff" />
-      <path d="M12 35V16" fill="none" stroke="url(#misma-gmail-left)" strokeWidth="7" strokeLinecap="round" />
-      <path d="M12 16 24 26" fill="none" stroke="#EA4335" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M24 26 36 16" fill="none" stroke="url(#misma-gmail-top)" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M36 16V35" fill="none" stroke="url(#misma-gmail-right)" strokeWidth="7" strokeLinecap="round" />
-      <defs>
-        <linearGradient id="misma-gmail-left" x1="12" y1="15" x2="12" y2="35" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#EA719B" />
-          <stop offset=".45" stopColor="#EA4335" />
-        </linearGradient>
-        <linearGradient id="misma-gmail-top" x1="24" y1="26" x2="36" y2="16" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#EA4335" />
-          <stop offset=".65" stopColor="#FBBC04" />
-        </linearGradient>
-        <linearGradient id="misma-gmail-right" x1="36" y1="16" x2="36" y2="35" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#34A853" />
-          <stop offset="1" stopColor="#4285F4" />
-        </linearGradient>
-      </defs>
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M20.52 3.48A11.86 11.86 0 0 0 12.08 0C5.5 0 .15 5.35.15 11.93c0 2.1.55 4.15 1.6 5.96L.05 24l6.27-1.64a11.9 11.9 0 0 0 5.75 1.47h.01c6.58 0 11.93-5.35 11.93-11.93a11.86 11.86 0 0 0-3.49-8.42ZM12.08 21.8a9.9 9.9 0 0 1-5.04-1.38l-.36-.21-3.72.98.99-3.63-.24-.37a9.88 9.88 0 0 1-1.52-5.26c0-5.46 4.44-9.9 9.9-9.9a9.83 9.83 0 0 1 7.01 2.91 9.84 9.84 0 0 1 2.9 7.01c0 5.46-4.44 9.9-9.9 9.9Zm5.43-7.41c-.3-.15-1.77-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.47-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.49s1.07 2.89 1.22 3.09c.15.2 2.1 3.2 5.09 4.49.71.31 1.27.5 1.7.64.71.23 1.36.2 1.87.12.57-.08 1.77-.72 2.02-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35Z" />
+    </svg>
+  );
+}
+
+function HumanRequestIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="8" r="3.4" />
+      <path d="M5 20a7 7 0 0 1 14 0M19 5v4m-2-2h4" />
     </svg>
   );
 }
@@ -36,12 +31,21 @@ export function LandingChatWidget() {
   const [messages, setMessages] = useState<GuestMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [humanRequestOpen, setHumanRequestOpen] = useState(false);
+  const [humanRequestBusy, setHumanRequestBusy] = useState(false);
+  const [humanRequestError, setHumanRequestError] = useState("");
+  const [humanName, setHumanName] = useState("");
+  const [humanEmail, setHumanEmail] = useState("");
+  const [humanPhone, setHumanPhone] = useState("");
+  const [humanReason, setHumanReason] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const humanNameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open]);
+    if (open && !humanRequestOpen) inputRef.current?.focus();
+    if (open && humanRequestOpen) humanNameRef.current?.focus();
+  }, [open, humanRequestOpen]);
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -49,7 +53,7 @@ export function LandingChatWidget() {
 
   const sendMessage = async () => {
     const text = draft.trim();
-    if (!text || busy) return;
+    if (!text || busy || humanRequestBusy) return;
     const config = getSupabaseConfig();
     if (!config) {
       setError("The Misma preview is not configured yet. Please try again later.");
@@ -87,6 +91,64 @@ export function LandingChatWidget() {
     }
   };
 
+  const submitHumanRequest = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (humanRequestBusy) return;
+    const name = humanName.trim();
+    const email = humanEmail.trim();
+    const phone = humanPhone.trim();
+    const reason = humanReason.trim();
+    if (!name) {
+      setHumanRequestError("Please enter your name.");
+      return;
+    }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      setHumanRequestError("Enter a valid email address or leave it blank.");
+      return;
+    }
+    const config = getSupabaseConfig();
+    if (!config) {
+      setHumanRequestError("The Misma contact service is not configured yet. Please try again later.");
+      return;
+    }
+
+    setHumanRequestError("");
+    setHumanRequestBusy(true);
+    try {
+      const response = await fetch(`${config.url.replace(/\/$/, "")}/functions/v1/misma-feedback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: config.publishableKey },
+        body: JSON.stringify({
+          action: "human-request",
+          name,
+          email,
+          phone,
+          reason,
+          source: "Misma landing page Ask Misma",
+          website: window.location.origin + window.location.pathname,
+        }),
+      });
+      const result = await response.json() as { sent?: boolean; error?: string };
+      if (!response.ok || result.sent !== true) {
+        throw new Error(result.error || "Your request could not be sent. Please try again.");
+      }
+      setMessages((current) => [...current, {
+        id: `guest-handoff-${Date.now()}`,
+        role: "ai",
+        text: "Thank you, " + name + ". Your request has been sent to the Misma owner. You will be contacted using the details you provided.",
+      }]);
+      setHumanName("");
+      setHumanEmail("");
+      setHumanPhone("");
+      setHumanReason("");
+      setHumanRequestOpen(false);
+    } catch (cause) {
+      setHumanRequestError(cause instanceof Error ? cause.message : "Your request could not be sent. Please try again.");
+    } finally {
+      setHumanRequestBusy(false);
+    }
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
@@ -104,15 +166,25 @@ export function LandingChatWidget() {
               <span>Business assistant</span>
             </div>
             <a
-              className="misma-guest-gmail"
-              href="https://mail.google.com/"
+              className="misma-guest-whatsapp"
+              href={OWNER_WHATSAPP_URL}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Open Gmail"
-              title="Gmail"
+              aria-label="Chat with the Misma owner on WhatsApp"
+              title="Chat on WhatsApp"
             >
-              <GmailIcon />
+              <WhatsAppIcon />
             </a>
+            <button
+              type="button"
+              className="misma-guest-human"
+              onClick={() => { setHumanRequestOpen((value) => !value); setHumanRequestError(""); }}
+              aria-label={humanRequestOpen ? "Close human request form" : "Request a human"}
+              aria-expanded={humanRequestOpen}
+              title="Speak with a person"
+            >
+              <HumanRequestIcon />
+            </button>
             <button type="button" className="misma-guest-close" onClick={() => setOpen(false)} aria-label="Close chat" title="Close">×</button>
           </header>
           <div className="misma-guest-messages" ref={scrollRef} aria-live="polite">
@@ -138,6 +210,54 @@ export function LandingChatWidget() {
               </div>
             )}
           </div>
+          {humanRequestOpen && (
+            <form className="misma-guest-handoff" onSubmit={(event) => void submitHumanRequest(event)}>
+              <div className="misma-guest-handoff-heading">
+                <strong>Speak with a person</strong>
+                <p>Leave your details and the Misma owner will follow up with you.</p>
+              </div>
+              <input
+                ref={humanNameRef}
+                name="name"
+                maxLength={120}
+                value={humanName}
+                onChange={(event) => setHumanName(event.target.value)}
+                placeholder="Your name"
+                autoComplete="name"
+                required
+              />
+              <input
+                name="email"
+                type="email"
+                maxLength={240}
+                value={humanEmail}
+                onChange={(event) => setHumanEmail(event.target.value)}
+                placeholder="Email (optional)"
+                autoComplete="email"
+              />
+              <input
+                name="phone"
+                type="tel"
+                maxLength={80}
+                value={humanPhone}
+                onChange={(event) => setHumanPhone(event.target.value)}
+                placeholder="Phone (optional)"
+                autoComplete="tel"
+              />
+              <textarea
+                name="reason"
+                rows={2}
+                maxLength={500}
+                value={humanReason}
+                onChange={(event) => setHumanReason(event.target.value)}
+                placeholder="What would you like help with?"
+              />
+              {humanRequestError && <p className="misma-guest-error" role="alert">{humanRequestError}</p>}
+              <button className="misma-guest-handoff-submit" type="submit" disabled={humanRequestBusy || !humanName.trim()}>
+                {humanRequestBusy ? "Sending request…" : "Request a human"}
+              </button>
+            </form>
+          )}
           {error && <p className="misma-guest-error" role="alert">{error}</p>}
           <div className="misma-guest-composer-wrap">
             <form className="misma-guest-composer" onSubmit={(event) => { event.preventDefault(); void sendMessage(); }}>
@@ -150,9 +270,9 @@ export function LandingChatWidget() {
                 placeholder="Message Misma…"
                 aria-label="Message Misma"
                 maxLength={2000}
-                disabled={busy}
+                disabled={busy || humanRequestBusy}
               />
-              <button type="submit" disabled={!draft.trim() || busy} aria-label="Send message" title="Send message">
+              <button type="submit" disabled={!draft.trim() || busy || humanRequestBusy} aria-label="Send message" title="Send message">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" /></svg>
               </button>
             </form>
