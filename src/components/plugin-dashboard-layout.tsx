@@ -99,7 +99,7 @@ export function PluginDashboardLayout({ children }: { children: ReactNode }) {
       const resolvedColorMode = colorMode === "system" ? (systemAppearance.matches ? "light" : "dark") : colorMode;
       const isDark = resolvedColorMode === "dark";
       const backgroundColor = isDark
-        ? (typeof saved.backgroundColor === "string" && /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(saved.backgroundColor) ? saved.backgroundColor : "#000000")
+        ? (typeof saved.backgroundColor === "string" && /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(saved.backgroundColor) ? saved.backgroundColor : "#0F1724")
         : "#ffffff";
       const foregroundColor = isDark
         ? (typeof saved.foregroundColor === "string" && /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(saved.foregroundColor) ? saved.foregroundColor : "#eef3fb")
