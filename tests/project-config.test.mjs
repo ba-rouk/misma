@@ -1109,7 +1109,7 @@ test("website scanning requests structured JSON, validates extraction and retrie
   assert.match(edge, /response_format:[\s\S]*json_schema/);
   assert.match(edge, /WEBSITE_EXTRACTION_SCHEMA\.safeParse/);
   assert.match(edge, /for \(let attempt = 0; attempt < 2; attempt \+= 1\)/);
-  assert.match(edge, /rawPreview: answer\.slice\(0, 1600\)/);
+  assert.match(edge, /rawPreview: generated\.answer\.slice\(0, 1600\)/);
   assert.match(edge, /AbortSignal\.timeout\(100_000\)/);
   assert.match(dashboard, /window\.setTimeout\(\(\) => controller\.abort\(\), 390_000\)/);
   assert.match(dashboard, /websiteScanFeedback\[site\.id\]/);
