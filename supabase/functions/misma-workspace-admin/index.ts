@@ -123,9 +123,31 @@ async function resolveWorkspace(
     .eq("user_id", userId)
     .limit(50);
   const { data: memberships, error } = await membershipsQuery;
-  if (error || !memberships?.length) throw new Error("No Misma workspace is connected to this account.");
+  if (error) {
+    console.error("[misma-workspace-admin] Workspace membership lookup failed.", error.code || "unknown", error.message || "");
+    if (error.code === "PGRST303" || /JWT issued at future/i.test(error.message || "")) {
+      throw new Error("Supabase temporarily rejected the workspace database request (PGRST303). Your existing Misma workspace and its data are safe; no new workspace was created. The Supabase PostgREST service needs an infrastructure upgrade to version 14.18 or newer.");
+    }
+    throw new Error("Misma could not verify this account's workspace access. Please try again.");
+  }
 
-  const uniqueIds = [...new Set(memberships.map((row: AnyRecord) => String(row.workspace_id)))];
+  let membershipRows = memberships ?? [];
+  if (!membershipRows.length) {
+    // Recover or provision the account's default workspace automatically.
+    // The SECURITY DEFINER function restores an owner membership when the
+    // workspace already exists, and only creates one when no workspace exists.
+    const { data: recoveredWorkspaceId, error: recoveryError } = await adminDb.rpc(
+      "ensure_misma_workspace_for_user",
+      { target_user_id: userId },
+    );
+    if (recoveryError || typeof recoveredWorkspaceId !== "string") {
+      console.error("[misma-workspace-admin] Automatic workspace recovery failed.", recoveryError?.code || "unknown", recoveryError?.message || "");
+      throw new Error("Misma could not automatically restore this account's workspace access. Your existing workspace data has not been deleted.");
+    }
+    membershipRows = [{ workspace_id: recoveredWorkspaceId }];
+  }
+
+  const uniqueIds = [...new Set(membershipRows.map((row: AnyRecord) => String(row.workspace_id)))];
   const workspaceId = requestedWorkspaceId || uniqueIds[0];
   if (!uniqueIds.includes(workspaceId)) throw new Error("You do not have access to the selected workspace.");
   const access = await requireWorkspaceMember(adminDb, workspaceId, userId);
@@ -739,7 +761,9 @@ Deno.serve(async (request: Request) => {
 
     return json({ error: "Unsupported workspace action." }, 400, origin);
   } catch (cause) {
-    console.error("Misma workspace admin action failed:", cause instanceof Error ? cause.message : "unknown error");
-    return json({ error: cause instanceof Error ? cause.message : "Could not complete the request." }, 400, origin);
+    const message = cause instanceof Error ? cause.message : "Could not complete the request.";
+    const isPostgrestClockSkew = /PGRST303|JWT issued at future/i.test(message);
+    console.error("Misma workspace admin action failed:", message);
+    return json({ error: message }, isPostgrestClockSkew ? 503 : 400, origin);
   }
 });
