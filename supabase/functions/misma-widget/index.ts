@@ -688,7 +688,7 @@ async function ensureWebsiteConversation(db: Db, site: AnyRecord, visitorId: str
     channel: "Website",
     latest_text: "",
     status: "AI",
-    website_connection_id: site.id,
+    website_id: site.id,
     visitor_session_id: sessionId,
   }).select("id,contact_id").single();
   if (created.error || !created.data) {
