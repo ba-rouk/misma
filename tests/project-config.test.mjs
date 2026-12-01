@@ -1993,6 +1993,8 @@ test("Account password changes require current-password reauthentication and vis
 test("Landing Ask Misma uses the widget-style human request form and owner WhatsApp contact", async () => {
   const landing = await read("../src/components/landing-chat-widget.tsx");
   const feedback = await read("../supabase/functions/misma-feedback/index.ts");
+  const supabaseConfig = await read("../supabase/config.toml");
+  const emailGuide = await read("../docs/feedback-email-setup.md");
   const styles = await read("../src/styles.css");
 
   assert.match(landing, /wa\.me\/250793607387/);
@@ -2010,6 +2012,9 @@ test("Landing Ask Misma uses the widget-style human request form and owner Whats
   assert.match(feedback, /GOOGLE_GMAIL_REFRESH_TOKEN/);
   assert.match(feedback, /GOOGLE_GMAIL_FROM_EMAIL/);
   assert.match(feedback, /To: " \+ OWNER_EMAIL/);
+  assert.match(supabaseConfig, /\[functions\.misma-feedback\]\s*verify_jwt = false/);
+  assert.match(emailGuide, /GOOGLE_GMAIL_REFRESH_TOKEN/);
+  assert.match(emailGuide, /OAuth 2\.0 Playground/);
   assert.match(styles, /\.misma-guest-handoff/);
   assert.match(styles, /\.misma-guest-whatsapp/);
 });
