@@ -6969,7 +6969,7 @@ function Dashboard() {
                   <span className="aichat-settings-section-icon" aria-hidden="true"><SettingsNavIcon kind="usage" /></span>
                   <span><h3>Website AI usage</h3><p>See how many AI tokens visitor conversations use on each connected website.</p></span>
                 </div>
-                <WebsiteAIUsageSettings workspaceId={workspace?.id || ""} active={selectedSettingsSection === "settings-usage"} />
+                <WebsiteAIUsageSettings workspaceId={workspace?.id || ""} active={selectedSettingsSection === "settings-usage"} connectedWebsites={connectedWebsites} />
               </section>
 
               <section id="settings-accent" hidden={selectedSettingsSection !== "settings-accent"} className="aichat-card aichat-settings-card">
