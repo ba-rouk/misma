@@ -1967,11 +1967,11 @@ test("Account password changes require current-password reauthentication and vis
   assert.match(dashboard, /misma-account-confirm-password/);
   assert.match(dashboard, /autoComplete="current-password"/);
   assert.match(dashboard, /await supabase\.auth\.getSession\(\)/);
-  assert.match(dashboard, /await supabase\.auth\.getUser\(\)/);
-  assert.match(dashboard, /supabase\.auth\.signInWithPassword\(\{[\s\S]*?password: accountCurrentPasswordDraft/);
-  assert.match(dashboard, /verifiedData\.user\?\.id !== sessionData\.session\.user\.id/);
+  assert.match(dashboard, /current_password:\s*accountCurrentPasswordDraft/);
+  assert.doesNotMatch(dashboard, /signInWithPassword\(/);
+  assert.match(dashboard, /supabase\.auth\.updateUser\(\{[\s\S]*?current_password:\s*accountCurrentPasswordDraft/);
   assert.match(dashboard, /CURRENT_PASSWORD_INCORRECT/);
-  assert.match(dashboard, /supabase\.auth\.updateUser\(\{ password: accountPasswordDraft \}\)/);
+  assert.match(dashboard, /password:\s*accountPasswordDraft/);
   assert.match(dashboard, /setAccountPasswordMessage\("Your password has been updated successfully\."/);
   assert.match(dashboard, /new passwords do not match/i);
   assert.match(dashboard, /accountCurrentPasswordDraft === accountPasswordDraft/);
@@ -1987,4 +1987,29 @@ test("Account password changes require current-password reauthentication and vis
   assert.match(styles, /\.aichat-password-input-wrap/);
   assert.match(styles, /\.misma-password-visibility-toggle/);
   assert.match(styles, /@media \(max-width: 767px\)[\s\S]*?\.aichat-account-password-form/);
+});
+
+
+test("Landing Ask Misma uses the widget-style human request form and owner WhatsApp contact", async () => {
+  const landing = await read("../src/components/landing-chat-widget.tsx");
+  const feedback = await read("../supabase/functions/misma-feedback/index.ts");
+  const styles = await read("../src/styles.css");
+
+  assert.match(landing, /wa\.me\/250793607387/);
+  assert.match(landing, /misma-guest-whatsapp/);
+  assert.match(landing, /Request a human/);
+  assert.match(landing, /Speak with a person/);
+  assert.match(landing, /action:\s*"human-request"/);
+  assert.match(landing, /functions\/v1\/misma-feedback/);
+  assert.match(landing, /humanName/);
+  assert.match(feedback, /const OWNER_EMAIL = "rukundobarouk33@gmail\.com"/);
+  assert.match(feedback, /action === "human-request"/);
+  assert.match(feedback, /New request to speak with a person on Misma/);
+  assert.match(feedback, /GOOGLE_GMAIL_CLIENT_ID/);
+  assert.match(feedback, /GOOGLE_GMAIL_CLIENT_SECRET/);
+  assert.match(feedback, /GOOGLE_GMAIL_REFRESH_TOKEN/);
+  assert.match(feedback, /GOOGLE_GMAIL_FROM_EMAIL/);
+  assert.match(feedback, /To: " \+ OWNER_EMAIL/);
+  assert.match(styles, /\.misma-guest-handoff/);
+  assert.match(styles, /\.misma-guest-whatsapp/);
 });
