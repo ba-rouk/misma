@@ -25,7 +25,22 @@ create index if not exists website_widget_usage_website_created_idx
 
 alter table public.website_widget_usage_events enable row level security;
 revoke all on table public.website_widget_usage_events from public, anon, authenticated;
+grant select on table public.website_widget_usage_events to authenticated;
 grant insert on table public.website_widget_usage_events to service_role;
+
+drop policy if exists website_widget_usage_workspace_read on public.website_widget_usage_events;
+create policy website_widget_usage_workspace_read
+  on public.website_widget_usage_events
+  for select to authenticated
+  using (
+    (select auth.uid()) is not null
+    and exists (
+      select 1
+      from public.workspace_members as member
+      where member.workspace_id = website_widget_usage_events.workspace_id
+        and member.user_id = (select auth.uid())
+    )
+  );
 grant usage, select on sequence public.website_widget_usage_events_id_seq to service_role;
 
 comment on table public.website_widget_usage_events is
@@ -38,7 +53,7 @@ create or replace function public.get_website_widget_usage_summary(
 returns jsonb
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $function$
 declare
@@ -47,13 +62,8 @@ declare
   v_from timestamptz;
   v_result jsonb;
 begin
-  if auth.uid() is null or not exists (
-    select 1
-    from public.workspace_members as member
-    where member.workspace_id = p_workspace_id
-      and member.user_id = (select auth.uid())
-  ) then
-    raise exception 'Workspace access denied'
+  if auth.uid() is null then
+    raise exception 'Authentication required'
       using errcode = '42501';
   end if;
 
@@ -69,8 +79,8 @@ begin
   site_usage as (
     select
       event.website_id,
-      max(event.website_name) as website_name,
-      max(event.website_domain) as website_domain,
+      event.website_name,
+      event.website_domain,
       count(*)::bigint as requests,
       coalesce(sum(event.input_tokens), 0)::bigint as input_tokens,
       coalesce(sum(event.output_tokens), 0)::bigint as output_tokens,
@@ -78,29 +88,12 @@ begin
       (count(*) filter (where event.usage_status <> 'reported'))::bigint as unreported_requests,
       max(event.created_at) as last_used_at
     from selected_events as event
-    group by event.website_id
+    group by event.website_id, event.website_name, event.website_domain
   ),
   website_rows as (
     select
-      website.id::text as id,
-      coalesce(nullif(website.name, ''), website.domain) as name,
-      website.domain,
-      coalesce(usage.requests, 0)::bigint as requests,
-      coalesce(usage.input_tokens, 0)::bigint as input_tokens,
-      coalesce(usage.output_tokens, 0)::bigint as output_tokens,
-      coalesce(usage.total_tokens, 0)::bigint as total_tokens,
-      coalesce(usage.unreported_requests, 0)::bigint as unreported_requests,
-      usage.last_used_at
-    from public.website_connections as website
-    left join site_usage as usage on usage.website_id = website.id
-    where website.workspace_id = p_workspace_id
-      and website.widget_deleted_at is null
-
-    union all
-
-    select
       usage.website_id::text as id,
-      coalesce(nullif(usage.website_name, ''), usage.website_domain, 'Removed website') as name,
+      coalesce(nullif(usage.website_name, ''), nullif(usage.website_domain, ''), 'Connected website') as name,
       usage.website_domain as domain,
       usage.requests,
       usage.input_tokens,
@@ -109,13 +102,6 @@ begin
       usage.unreported_requests,
       usage.last_used_at
     from site_usage as usage
-    where not exists (
-      select 1
-      from public.website_connections as website
-      where website.id = usage.website_id
-        and website.workspace_id = p_workspace_id
-        and website.widget_deleted_at is null
-    )
   ),
   daily_usage as (
     select
