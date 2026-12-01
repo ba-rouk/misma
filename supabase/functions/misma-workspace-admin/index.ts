@@ -576,7 +576,7 @@ Deno.serve(async (request: Request) => {
     const action = typeof body.action === "string" ? body.action : "";
     const workspaceIdInput = typeof body.workspaceId === "string" ? body.workspaceId : "";
 
-    if (["dashboard-bootstrap", "workspace-live-updates", "conversation-messages", "conversation-activity", "create-conversation"].includes(action)) {
+    if (["dashboard-bootstrap", "workspace-live-updates", "conversation-messages", "conversation-activity", "create-conversation", "workspace-assets"].includes(action)) {
       const resolved = await resolveWorkspace(adminDb, user.id, workspaceIdInput || undefined);
       const { workspaceId, isSupport, staffTitle } = resolved;
       if (action === "dashboard-bootstrap") {
