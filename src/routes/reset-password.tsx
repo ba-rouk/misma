@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { AuthFlowLayout } from "../components/auth-flow-layout";
+import { PasswordVisibilityToggle } from "../components/password-visibility-toggle";
 import {
   authRedirectErrorMessage,
   clearAuthRedirectUrl,
@@ -328,9 +329,12 @@ function ResetPassword() {
               aria-describedby={formError ? "misma-reset-error" : undefined}
               required
             />
-            <button type="button" className="misma-auth-flow-toggle" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Hide new password" : "Show new password"}>
-              {showPassword ? "Hide" : "Show"}
-            </button>
+            <PasswordVisibilityToggle
+              visible={showPassword}
+              onToggle={() => setShowPassword((value) => !value)}
+              label="new password"
+              className="misma-auth-flow-toggle"
+            />
           </span>
         </label>
 
@@ -347,9 +351,12 @@ function ResetPassword() {
               aria-describedby={formError ? "misma-reset-error" : undefined}
               required
             />
-            <button type="button" className="misma-auth-flow-toggle" onClick={() => setShowConfirmPassword((value) => !value)} aria-label={showConfirmPassword ? "Hide confirmation password" : "Show confirmation password"}>
-              {showConfirmPassword ? "Hide" : "Show"}
-            </button>
+            <PasswordVisibilityToggle
+              visible={showConfirmPassword}
+              onToggle={() => setShowConfirmPassword((value) => !value)}
+              label="password confirmation"
+              className="misma-auth-flow-toggle"
+            />
           </span>
         </label>
 

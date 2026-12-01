@@ -48,6 +48,7 @@ import { SETTINGS_GROUPS, SETTINGS_ITEMS, getSettingsItemById, getSettingsItemBy
 import { SettingsDetail, SettingsHome } from "../components/settings-mobile";
 import { BackButton } from "../components/misma-page-header";
 import { AppearanceColorPicker } from "../components/appearance-color-picker";
+import { PasswordVisibilityToggle } from "../components/password-visibility-toggle";
 
 const useIsomorphicLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -1612,6 +1613,7 @@ function Dashboard() {
   const [staffNameDraft, setStaffNameDraft] = useState("");
   const [staffEmailDraft, setStaffEmailDraft] = useState("");
   const [staffPasswordDraft, setStaffPasswordDraft] = useState("");
+  const [staffPasswordVisible, setStaffPasswordVisible] = useState(false);
   const [staffAccountBusy, setStaffAccountBusy] = useState(false);
   const [staffAccountMessage, setStaffAccountMessage] = useState("");
   const [staffAccountError, setStaffAccountError] = useState("");
@@ -1619,11 +1621,15 @@ function Dashboard() {
   const [accountDeleteConfirmation, setAccountDeleteConfirmation] = useState("");
   const [accountDeleting, setAccountDeleting] = useState(false);
   const [accountDeleteError, setAccountDeleteError] = useState("");
+  const [accountCurrentPasswordDraft, setAccountCurrentPasswordDraft] = useState("");
   const [accountPasswordDraft, setAccountPasswordDraft] = useState("");
   const [accountPasswordConfirmDraft, setAccountPasswordConfirmDraft] = useState("");
   const [accountPasswordBusy, setAccountPasswordBusy] = useState(false);
   const [accountPasswordMessage, setAccountPasswordMessage] = useState("");
   const [accountPasswordError, setAccountPasswordError] = useState("");
+  const [accountCurrentPasswordVisible, setAccountCurrentPasswordVisible] = useState(false);
+  const [accountPasswordVisible, setAccountPasswordVisible] = useState(false);
+  const [accountPasswordConfirmVisible, setAccountPasswordConfirmVisible] = useState(false);
   const [businessNameDraft, setBusinessNameDraft] = useState("");
   const [businessNameSaving, setBusinessNameSaving] = useState(false);
   const [businessNameSaved, setBusinessNameSaved] = useState(false);
@@ -1804,12 +1810,20 @@ function Dashboard() {
     setAccountPasswordMessage("");
     setAccountPasswordError("");
 
+    if (!accountCurrentPasswordDraft) {
+      setAccountPasswordError("Enter your current password to confirm it's you.");
+      return;
+    }
     if (accountPasswordDraft.length < 8) {
       setAccountPasswordError("Your new password must contain at least 8 characters.");
       return;
     }
     if (accountPasswordDraft !== accountPasswordConfirmDraft) {
       setAccountPasswordError("The new passwords do not match.");
+      return;
+    }
+    if (accountCurrentPasswordDraft === accountPasswordDraft) {
+      setAccountPasswordError("Choose a new password that is different from your current password.");
       return;
     }
 
@@ -1822,19 +1836,38 @@ function Dashboard() {
         throw new Error("Your session has expired. Sign in again before changing your password.");
       }
 
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      const currentUser = userData.user;
+      if (!currentUser?.email) {
+        throw new Error("We couldn't verify the email address for this account. Sign in again and retry.");
+      }
+
+      // Re-authenticate with the existing credentials before accepting a password change.
+      const { data: verifiedData, error: verifyError } = await supabase.auth.signInWithPassword({
+        email: currentUser.email,
+        password: accountCurrentPasswordDraft,
+      });
+      if (verifyError || verifiedData.user?.id !== sessionData.session.user.id) {
+        throw new Error("CURRENT_PASSWORD_INCORRECT");
+      }
+
       const { error } = await supabase.auth.updateUser({ password: accountPasswordDraft });
       if (error) throw error;
 
+      setAccountCurrentPasswordDraft("");
       setAccountPasswordDraft("");
       setAccountPasswordConfirmDraft("");
       setAccountPasswordMessage("Your password has been updated successfully.");
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "";
-      const friendly = /weak|short|password.*at least|password.*strength/i.test(message)
-        ? "Choose a stronger password that meets the password requirements."
-        : /session|jwt|token|not authenticated|auth session/i.test(message)
-          ? "Your session has expired. Sign in again before changing your password."
-          : "We couldn't update your password. Check the details and try again.";
+      const friendly = message === "CURRENT_PASSWORD_INCORRECT"
+        ? "Your current password is incorrect. If you normally sign in with Google, use Forgot password on the login page to set an account password first."
+        : /weak|short|password.*at least|password.*strength/i.test(message)
+          ? "Choose a stronger password that meets the password requirements."
+          : /session|jwt|token|not authenticated|auth session/i.test(message)
+            ? "Your session has expired. Sign in again before changing your password."
+            : "We couldn't update your password. Check the details and try again.";
       setAccountPasswordError(friendly);
     } finally {
       setAccountPasswordBusy(false);
@@ -6984,7 +7017,10 @@ function Dashboard() {
                   </div>
                   <div className="aichat-input-group">
                     <label htmlFor="misma-staff-password">Password</label>
-                    <input id="misma-staff-password" className="aichat-input" type="password" minLength={8} maxLength={128} value={staffPasswordDraft} onChange={(event) => setStaffPasswordDraft(event.target.value)} placeholder="At least 8 characters" autoComplete="new-password" required />
+                    <span className="aichat-password-input-wrap">
+                      <input id="misma-staff-password" className="aichat-input" type={staffPasswordVisible ? "text" : "password"} minLength={8} maxLength={128} value={staffPasswordDraft} onChange={(event) => setStaffPasswordDraft(event.target.value)} placeholder="At least 8 characters" autoComplete="new-password" required />
+                      <PasswordVisibilityToggle visible={staffPasswordVisible} onToggle={() => setStaffPasswordVisible((value) => !value)} label="staff password" />
+                    </span>
                   </div>
                   <p className="aichat-settings-hint">Staff can view and manage Customers and Notifications only. They cannot open Recents, change settings, or edit business information.</p>
                   {staffAccountError && <p className="aichat-profile-error" role="alert">{staffAccountError}</p>}
@@ -7010,45 +7046,69 @@ function Dashboard() {
                   </div>
                   <form className="aichat-account-password-form" onSubmit={(event) => { event.preventDefault(); void updateAccountPassword(); }}>
                     <div className="aichat-input-group">
+                      <label htmlFor="misma-account-current-password">Current password</label>
+                      <span className="aichat-password-input-wrap">
+                        <input
+                          id="misma-account-current-password"
+                          className="aichat-input"
+                          type={accountCurrentPasswordVisible ? "text" : "password"}
+                          name="current-password"
+                          autoComplete="current-password"
+                          maxLength={128}
+                          value={accountCurrentPasswordDraft}
+                          onChange={(event) => { setAccountCurrentPasswordDraft(event.target.value); setAccountPasswordError(""); setAccountPasswordMessage(""); }}
+                          placeholder="Enter your current password"
+                          required
+                        />
+                        <PasswordVisibilityToggle visible={accountCurrentPasswordVisible} onToggle={() => setAccountCurrentPasswordVisible((value) => !value)} label="current password" />
+                      </span>
+                    </div>
+                    <div className="aichat-input-group">
                       <label htmlFor="misma-account-new-password">New password</label>
-                      <input
-                        id="misma-account-new-password"
-                        className="aichat-input"
-                        type="password"
-                        name="new-password"
-                        autoComplete="new-password"
-                        minLength={8}
-                        maxLength={128}
-                        value={accountPasswordDraft}
-                        onChange={(event) => { setAccountPasswordDraft(event.target.value); setAccountPasswordError(""); setAccountPasswordMessage(""); }}
-                        placeholder="At least 8 characters"
-                        required
-                      />
+                      <span className="aichat-password-input-wrap">
+                        <input
+                          id="misma-account-new-password"
+                          className="aichat-input"
+                          type={accountPasswordVisible ? "text" : "password"}
+                          name="new-password"
+                          autoComplete="new-password"
+                          minLength={8}
+                          maxLength={128}
+                          value={accountPasswordDraft}
+                          onChange={(event) => { setAccountPasswordDraft(event.target.value); setAccountPasswordError(""); setAccountPasswordMessage(""); }}
+                          placeholder="At least 8 characters"
+                          required
+                        />
+                        <PasswordVisibilityToggle visible={accountPasswordVisible} onToggle={() => setAccountPasswordVisible((value) => !value)} label="new password" />
+                      </span>
                     </div>
                     <div className="aichat-input-group">
                       <label htmlFor="misma-account-confirm-password">Confirm new password</label>
-                      <input
-                        id="misma-account-confirm-password"
-                        className="aichat-input"
-                        type="password"
-                        name="confirm-new-password"
-                        autoComplete="new-password"
-                        minLength={8}
-                        maxLength={128}
-                        value={accountPasswordConfirmDraft}
-                        onChange={(event) => { setAccountPasswordConfirmDraft(event.target.value); setAccountPasswordError(""); setAccountPasswordMessage(""); }}
-                        placeholder="Enter the new password again"
-                        required
-                      />
+                      <span className="aichat-password-input-wrap">
+                        <input
+                          id="misma-account-confirm-password"
+                          className="aichat-input"
+                          type={accountPasswordConfirmVisible ? "text" : "password"}
+                          name="confirm-new-password"
+                          autoComplete="new-password"
+                          minLength={8}
+                          maxLength={128}
+                          value={accountPasswordConfirmDraft}
+                          onChange={(event) => { setAccountPasswordConfirmDraft(event.target.value); setAccountPasswordError(""); setAccountPasswordMessage(""); }}
+                          placeholder="Enter the new password again"
+                          required
+                        />
+                        <PasswordVisibilityToggle visible={accountPasswordConfirmVisible} onToggle={() => setAccountPasswordConfirmVisible((value) => !value)} label="password confirmation" />
+                      </span>
                     </div>
                     {accountPasswordError && <p className="aichat-profile-error" role="alert">{accountPasswordError}</p>}
                     {accountPasswordMessage && <p className="aichat-settings-status" role="status" aria-live="polite">{accountPasswordMessage}</p>}
                     <button
                       type="submit"
                       className="aichat-action-btn"
-                      disabled={accountPasswordBusy || accountPasswordDraft.length < 8 || !accountPasswordConfirmDraft}
+                      disabled={accountPasswordBusy || !accountCurrentPasswordDraft || accountPasswordDraft.length < 8 || !accountPasswordConfirmDraft}
                     >
-                      {accountPasswordBusy ? "Updating password…" : "Update password"}
+                      {accountPasswordBusy ? "Verifying and updating…" : "Update password"}
                     </button>
                   </form>
                 </div>

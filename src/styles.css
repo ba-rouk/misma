@@ -10757,3 +10757,114 @@ html[data-misma-reduce-motion="true"] *::after {
   border-top-color: rgba(23,34,53,.18) !important;
   background: #f3f6fb !important;
 }
+
+
+/* Consistent icon-only visibility controls for every password field. */
+.misma-password-visibility-toggle {
+  display: inline-flex;
+  flex: 0 0 42px;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  min-width: 42px;
+  height: 42px;
+  min-height: 42px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  line-height: 1;
+  transition: color .15s ease, background .15s ease;
+}
+.misma-password-visibility-toggle:hover {
+  background: rgba(148,163,184,.12);
+  color: #f1f5f9;
+}
+.misma-password-visibility-toggle:focus-visible {
+  outline: 2px solid #8ab4ff;
+  outline-offset: 1px;
+}
+.misma-password-visibility-toggle svg {
+  display: block;
+  flex: none;
+  pointer-events: none;
+}
+.login-password-wrap .misma-password-visibility-toggle {
+  height: 100%;
+  min-height: 0;
+  color: #94a3b8;
+}
+.misma-auth-flow-password .misma-password-visibility-toggle {
+  min-height: 44px;
+  color: #a8e6bb;
+}
+.aichat-password-input-wrap {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 4px 0 0;
+  border: 1px solid #2d333f;
+  border-radius: 8px;
+  background: #161b22;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.aichat-password-input-wrap:focus-within {
+  border-color: #58a6ff;
+  box-shadow: 0 0 0 2px rgba(88,166,255,.12);
+}
+.aichat-password-input-wrap > .aichat-input {
+  flex: 1 1 auto;
+  width: 1px;
+  min-width: 0;
+  height: 40px;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.aichat-password-input-wrap > .misma-password-visibility-toggle {
+  color: #94a3b8;
+}
+.aichat-password-input-wrap > .misma-password-visibility-toggle:hover {
+  color: #eef3f8;
+}
+.aichat[data-misma-color-mode="light"] .aichat-password-input-wrap {
+  border-color: #cbd5e1;
+  background: #fff;
+}
+.aichat[data-misma-color-mode="light"] .aichat-password-input-wrap > .aichat-input {
+  background: transparent !important;
+  color: #172235 !important;
+}
+.aichat[data-misma-color-mode="light"] .aichat-password-input-wrap > .misma-password-visibility-toggle {
+  color: #526175;
+}
+.aichat[data-misma-color-mode="light"] .aichat-password-input-wrap > .misma-password-visibility-toggle:hover {
+  color: #172235;
+}
+
+
+.misma-integrations-secret-input {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.misma-integrations-secret-input > .misma-integrations-secret-toggle {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  transform: translateY(-50%);
+  color: #64748b;
+}
+.misma-integrations-secret-input > .misma-integrations-secret-toggle:hover {
+  color: #17202c;
+  background: rgba(100,116,139,.1);
+}

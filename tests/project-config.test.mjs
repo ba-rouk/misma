@@ -1952,18 +1952,39 @@ test("Misma Appearance controls persist color mode, contrast, colors, typography
 });
 
 
-test("Account settings allow authenticated users to change their password", async () => {
+test("Account password changes require current-password reauthentication and visibility controls", async () => {
   const dashboard = await read("../src/routes/dashboard.tsx");
+  const login = await read("../src/routes/login.tsx");
+  const reset = await read("../src/routes/reset-password.tsx");
+  const integrations = await read("../src/routes/dashboard_.integrations.tsx");
+  const toggle = await read("../src/components/password-visibility-toggle.tsx");
   const styles = await read("../src/styles.css");
+
   assert.match(dashboard, /id="settings-account"/);
   assert.match(dashboard, /Change password/);
+  assert.match(dashboard, /misma-account-current-password/);
   assert.match(dashboard, /misma-account-new-password/);
   assert.match(dashboard, /misma-account-confirm-password/);
-  assert.match(dashboard, /autoComplete="new-password"/);
+  assert.match(dashboard, /autoComplete="current-password"/);
   assert.match(dashboard, /await supabase\.auth\.getSession\(\)/);
+  assert.match(dashboard, /await supabase\.auth\.getUser\(\)/);
+  assert.match(dashboard, /supabase\.auth\.signInWithPassword\(\{[\s\S]*?password: accountCurrentPasswordDraft/);
+  assert.match(dashboard, /verifiedData\.user\?\.id !== sessionData\.session\.user\.id/);
+  assert.match(dashboard, /CURRENT_PASSWORD_INCORRECT/);
   assert.match(dashboard, /supabase\.auth\.updateUser\(\{ password: accountPasswordDraft \}\)/);
   assert.match(dashboard, /setAccountPasswordMessage\("Your password has been updated successfully\."/);
   assert.match(dashboard, /new passwords do not match/i);
+  assert.match(dashboard, /accountCurrentPasswordDraft === accountPasswordDraft/);
+  assert.match(dashboard, /PasswordVisibilityToggle/);
+  assert.match(dashboard, /misma-staff-password[\s\S]*?staffPasswordVisible/);
+  assert.match(login, /PasswordVisibilityToggle/);
+  assert.match(reset, /PasswordVisibilityToggle/);
+  assert.match(integrations, /renderApiKeyVisible/);
+  assert.match(integrations, /PasswordVisibilityToggle[\s\S]*?label="Render API key"/);
+  assert.match(toggle, /aria-pressed=\{visible\}/);
+  assert.match(toggle, /aria-label=\{visible \? `Hide \$\{label\}` : `Show \$\{label\}`\}/);
   assert.match(styles, /\.aichat-account-password-form/);
+  assert.match(styles, /\.aichat-password-input-wrap/);
+  assert.match(styles, /\.misma-password-visibility-toggle/);
   assert.match(styles, /@media \(max-width: 767px\)[\s\S]*?\.aichat-account-password-form/);
 });
