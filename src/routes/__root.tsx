@@ -26,7 +26,7 @@ const appearanceBootstrap = `(() => {
       : mode;
     const dark = resolvedMode === "dark";
     const validColor = (value) => typeof value === "string" && /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(value);
-    const background = dark ? (validColor(saved.backgroundColor) ? saved.backgroundColor : "#000000") : "#ffffff";
+    const background = dark ? (validColor(saved.backgroundColor) ? saved.backgroundColor : "#0F1724") : "#ffffff";
     const foreground = dark ? (validColor(saved.foregroundColor) ? saved.foregroundColor : "#eef3fb") : "#111827";
     const root = document.documentElement;
     root.dataset.mismaColorMode = resolvedMode;
@@ -48,9 +48,9 @@ const appearanceBootstrap = `(() => {
     const root = document.documentElement;
     root.dataset.mismaColorMode = "dark";
     root.dataset.mismaThemeReady = "true";
-    root.style.setProperty("--misma-app-background", "#000000");
+    root.style.setProperty("--misma-app-background", "#0F1724");
     root.style.setProperty("--misma-app-foreground", "#eef3fb");
-    root.style.setProperty("--misma-bg", "#000000");
+    root.style.setProperty("--misma-bg", "#0F1724");
     root.style.setProperty("--misma-surface", "#141519");
     root.style.setProperty("--misma-surface-raised", "#1b2026");
     root.style.setProperty("--misma-border", "rgba(255,255,255,.10)");
