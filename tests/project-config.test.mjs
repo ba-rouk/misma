@@ -648,7 +648,7 @@ test("attachments stay private, show per-file progress, and are separate from us
   assert.match(edgeFunction, /word\/document\.xml/);
   assert.match(edgeFunction, /ask what they would like you to do with it/i);
   const workspaceAdmin = await read("../supabase/functions/misma-workspace-admin/index.ts");
-  assert.match(workspaceAdmin, /createSignedUrl\(attachment\.path, 3600\)/);
+  assert.match(workspaceAdmin, /createSignedUrl\(path, 3600\)/);
 });
 
 test("privacy and voice preferences are persisted and used by dashboard voice/chat", async () => {
