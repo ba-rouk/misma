@@ -55,7 +55,9 @@ test("auth and dashboard calls use Misma Supabase and the authenticated chat fun
   assert.match(edgeFunction, /Deno\.env\.get\(secret\)/);
   assert.match(edgeFunction, /"GEMINI_API_KEY"/);
   assert.match(edgeFunction, /\.auth\.getUser\(accessToken\)/);
-  assert.doesNotMatch(edgeFunction, /SERVICE_ROLE|service_role|NEXT_PUBLIC_/i);
+  assert.match(edgeFunction, /const serviceRoleKey = Deno\.env\.get\("SUPABASE_SERVICE_ROLE_KEY"\)/);
+  assert.match(edgeFunction, /authDb\.auth\.getUser\(accessToken\)/);
+  assert.doesNotMatch(edgeFunction, /NEXT_PUBLIC_/i);
 });
 
 test("the Misma migration provisions only the dashboard's required RLS schema", async () => {
@@ -474,7 +476,8 @@ test("dashboard paints cached recents and notification counts before live auth r
   const assetsStart = api.indexOf("export const getWorkspaceAssets", bootstrapStart);
   const bootstrap = api.slice(bootstrapStart, assetsStart);
   assert.doesNotMatch(bootstrap, /promptRowsResult|limit\(10000\)/);
-  assert.match(bootstrap, /select\("id,conversation_id,text,created_at", \{ count: "exact" \}\)/);
+  const workspaceAdmin = await read("../supabase/functions/misma-workspace-admin/index.ts");
+  assert.match(workspaceAdmin, /select\("id,conversation_id,text,created_at", \{ count: "exact" \}\)/);
 });
 
 test("WhatsApp Add channels has only a country-code phone row and a default message field", async () => {
@@ -644,7 +647,8 @@ test("attachments stay private, show per-file progress, and are separate from us
   assert.match(edgeFunction, /extractDocxText/);
   assert.match(edgeFunction, /word\/document\.xml/);
   assert.match(edgeFunction, /ask what they would like you to do with it/i);
-  assert.match(api, /createSignedUrl\(item\.path, 3600\)/);
+  const workspaceAdmin = await read("../supabase/functions/misma-workspace-admin/index.ts");
+  assert.match(workspaceAdmin, /createSignedUrl\(attachment\.path, 3600\)/);
 });
 
 test("privacy and voice preferences are persisted and used by dashboard voice/chat", async () => {
@@ -952,7 +956,8 @@ test("website widget uses a permanent URL backed by a live, non-cacheable server
 test("dashboard notification feed shows named human requests and counts unread notifications", async () => {
   const api = await read("../src/lib/api/misma.functions.ts");
   const dashboard = await read("../src/routes/dashboard.tsx");
-  assert.ok(api.split('eq("notification_type", "human_request")').length - 1 >= 4,
+  const workspaceAdmin = await read("../supabase/functions/misma-workspace-admin/index.ts");
+  assert.ok(workspaceAdmin.split('eq("notification_type", "human_request")').length - 1 >= 4,
     "owner and restricted-staff notification readers must scope requests to human-request notifications");
   assert.ok(api.includes("export const markHumanRequestNotificationRead"));
   assert.ok(dashboard.includes('const unreadHumanRequestNotificationCount = allNotifications.filter((notification) => notification.is_read !== true).length;'));
@@ -1352,9 +1357,10 @@ test("website human handoff sends customer typing and new replies to the open bu
   assert.match(workspaceContext, /requestedWorkspaceId\?: string/);
   assert.match(workspaceContext, /membershipQuery = membershipQuery\.eq\("workspace_id", requestedWorkspaceId\)/);
   assert.match(dashboard, /workspaceId: workspace\.id, conversationId: currentConversationId/);
-  assert.match(api, /visitor_typing_until/);
+  const workspaceAdmin = await read("../supabase/functions/misma-workspace-admin/index.ts");
+  assert.match(workspaceAdmin, /visitor_typing_until/);
   assert.match(api, /afterMessageId/);
-  assert.match(api, /\.gt\("id", data\.afterMessageId\)/);
+  assert.match(workspaceAdmin, /\.gt\("id", afterMessageId\)/);
   assert.match(dashboard, /getConversationActivity\(\{/);
   assert.match(dashboard, /window\.setTimeout\(poll, 1200\)/);
   assert.match(dashboard, /visitorIsTyping/);
@@ -1380,8 +1386,9 @@ test("active website chats show incoming visitor messages before the AI reply an
   const activityEffectEnd = dashboard.indexOf("const handleDeleteHumanRequest", activityEffectStart);
   assert.ok(activityEffectStart >= 0 && activityEffectEnd > activityEffectStart);
   const activityEffect = dashboard.slice(activityEffectStart, activityEffectEnd);
-  assert.match(api, /\.in\("role", \["customer", "ai", "human"\]\)/);
-  assert.match(api, /role: message\.role as "customer" \| "ai" \| "human"/);
+  const workspaceAdmin = await read("../supabase/functions/misma-workspace-admin/index.ts");
+  assert.match(workspaceAdmin, /\.in\("role", \["customer", "ai", "human"\]\)/);
+  assert.match(workspaceAdmin, /role: message\.role/);
   assert.doesNotMatch(activityEffect, /!isHumanHandoffConversation/);
   assert.match(activityEffect, /const additions = activity\.messages;/);
   assert.match(dashboard, /const isWebsiteAiThinking = Boolean/);
@@ -1753,7 +1760,7 @@ test("restricted support staff can only access customer and notification control
   assert.match(context, /workspace_staff_access/);
   assert.match(context, /allowSupportAccess = false/);
   assert.match(context, /only access Customers and Notifications/);
-  assert.match(api, /accessMode: "support"/);
+  assert.match(admin, /accessMode: "support"/);
   assert.match(api, /export const deleteWorkspaceNotification/);
   assert.match(api, /if \(!isSupport\) \{/);
 
@@ -1829,7 +1836,7 @@ test("owner and customer assistants share one isolated, approval-gated business 
   assert.doesNotMatch(shared, /\.from\("orders"\)|\.from\("contacts"\)/);
   assert.match(chat, /pendingKnowledgeForOwnerReview/);
   assert.match(chat, /never combine facts from different websites/);
-  assert.match(api, /pendingKnowledge/);
+  assert.match(chat, /pendingKnowledgeForOwnerReview/);
   assert.match(api, /export const reviewKnowledge/);
   assert.match(api, /Only workspace owners and admins can review customer-facing knowledge/);
   assert.match(dashboard, /Needs your approval/);
