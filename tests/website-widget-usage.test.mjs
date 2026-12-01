@@ -6,7 +6,8 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
 test("website widget captures actual token usage from successful AI responses", async () => {
   const widget = await read("../supabase/functions/misma-widget/index.ts");
-  assert.match(widget, /usageMetadata\.promptTokenCount/);
+  assert.match(widget, /result\.usageMetadata/);
+  assert.match(widget, /metadata\.promptTokenCount/);
   assert.match(widget, /usage\.prompt_tokens/);
   assert.match(widget, /usage\.completion_tokens/);
   assert.match(widget, /usage\.tokens/);
