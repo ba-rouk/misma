@@ -75,7 +75,7 @@ begin
       coalesce(sum(event.input_tokens), 0)::bigint as input_tokens,
       coalesce(sum(event.output_tokens), 0)::bigint as output_tokens,
       coalesce(sum(event.total_tokens), 0)::bigint as total_tokens,
-      count(*) filter (where event.usage_status <> 'reported')::bigint as unreported_requests,
+      (count(*) filter (where event.usage_status <> 'reported'))::bigint as unreported_requests,
       max(event.created_at) as last_used_at
     from selected_events as event
     group by event.website_id
@@ -116,6 +116,23 @@ begin
         and website.workspace_id = p_workspace_id
         and website.widget_deleted_at is null
     )
+  ),
+  daily_usage as (
+    select
+      bucket.day,
+      count(event.id)::bigint as requests,
+      coalesce(sum(event.input_tokens), 0)::bigint as input_tokens,
+      coalesce(sum(event.output_tokens), 0)::bigint as output_tokens,
+      coalesce(sum(event.total_tokens), 0)::bigint as total_tokens
+    from generate_series(
+      date_trunc('day', v_now) - ((v_days - 1) * interval '1 day'),
+      date_trunc('day', v_now),
+      interval '1 day'
+    ) as bucket(day)
+    left join selected_events as event
+      on event.created_at >= bucket.day
+     and event.created_at < bucket.day + interval '1 day'
+    group by bucket.day
   )
   select jsonb_build_object(
     'period_days', v_days,
@@ -151,23 +168,15 @@ begin
     'daily', coalesce((
       select jsonb_agg(
         jsonb_build_object(
-          'date', to_char(bucket.day, 'YYYY-MM-DD'),
-          'requests', count(event.id)::bigint,
-          'input_tokens', coalesce(sum(event.input_tokens), 0)::bigint,
-          'output_tokens', coalesce(sum(event.output_tokens), 0)::bigint,
-          'total_tokens', coalesce(sum(event.total_tokens), 0)::bigint
+          'date', to_char(day.day, 'YYYY-MM-DD'),
+          'requests', day.requests,
+          'input_tokens', day.input_tokens,
+          'output_tokens', day.output_tokens,
+          'total_tokens', day.total_tokens
         )
-        order by bucket.day
+        order by day.day
       )
-      from generate_series(
-        date_trunc('day', v_now) - ((v_days - 1) * interval '1 day'),
-        date_trunc('day', v_now),
-        interval '1 day'
-      ) as bucket(day)
-      left join selected_events as event
-        on event.created_at >= bucket.day
-       and event.created_at < bucket.day + interval '1 day'
-      group by ()
+      from daily_usage as day
     ), '[]'::jsonb)
   )
   into v_result;
