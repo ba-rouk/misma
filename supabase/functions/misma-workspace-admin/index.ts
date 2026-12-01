@@ -268,12 +268,95 @@ async function loadWorkspaceBootstrap(
   };
 }
 
+
+async function loadWorkspaceAssets(
+  adminDb: ReturnType<typeof createClient>,
+  workspaceId: string,
+) {
+  const [conversationsResult, libraryFilesResult] = await Promise.all([
+    adminDb.from("conversations").select("id").eq("workspace_id", workspaceId)
+      .order("updated_at", { ascending: false }).limit(200),
+    adminDb.from("workspace_library_files")
+      .select("id,storage_path,file_name,mime_type,file_size,created_at")
+      .eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(200),
+  ]);
+  const conversations = checked(conversationsResult.data, conversationsResult.error, "workspace conversations");
+  const libraryFiles = checked(libraryFilesResult.data, libraryFilesResult.error, "workspace library files");
+  const conversationIds = conversations.map((conversation: AnyRecord) => conversation.id);
+  const assetRowsResult = conversationIds.length
+    ? await adminDb.from("messages").select("id,conversation_id,role,text,created_at,attachments")
+      .in("conversation_id", conversationIds).order("id", { ascending: false }).limit(250)
+    : { data: [], error: null };
+  if (assetRowsResult.error) throw new Error("Could not load workspace attachments.");
+
+  const conversationAssets: AnyRecord[] = [];
+  for (const row of assetRowsResult.data ?? []) {
+    const attachments: unknown[] = Array.isArray(row.attachments) ? row.attachments : [];
+    for (let index = 0; index < attachments.length; index += 1) {
+      const item = attachments[index];
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const attachment = item as AnyRecord;
+      const kind = typeof attachment.kind === "string" ? attachment.kind : "file";
+      if (kind === "video-frame" || kind === "video-job") continue;
+      const path = typeof attachment.path === "string" && attachment.path.startsWith(workspaceId + "/")
+        ? attachment.path : "";
+      const originalUrl = typeof attachment.url === "string" && /^https:\\/\\//i.test(attachment.url)
+        ? attachment.url : "";
+      if (!path && !originalUrl) continue;
+      let url = originalUrl;
+      if (path) {
+        const { data: signed } = await adminDb.storage.from("misma-media").createSignedUrl(path, 3600);
+        if (signed?.signedUrl) url = signed.signedUrl;
+      }
+      if (!url) continue;
+      conversationAssets.push({
+        id: String(row.id) + "-" + index,
+        messageId: Number(row.id),
+        conversationId: Number(row.conversation_id),
+        role: String(row.role || ""),
+        text: String(row.text || ""),
+        created_at: String(row.created_at || ""),
+        kind,
+        name: typeof attachment.name === "string" ? attachment.name : "Workspace file",
+        mimeType: typeof attachment.mimeType === "string" ? attachment.mimeType : "",
+        size: typeof attachment.size === "number" && Number.isFinite(attachment.size) ? attachment.size : 0,
+        path,
+        url,
+      });
+    }
+  }
+
+  const libraryAssets = await Promise.all(libraryFiles.map(async (row: AnyRecord) => {
+    const { data: signed, error } = await adminDb.storage.from("misma-media").createSignedUrl(String(row.storage_path), 3600);
+    if (error || !signed?.signedUrl) return null;
+    const mimeType = String(row.mime_type || "application/octet-stream");
+    const kind = mimeType.startsWith("image/") ? "image" : mimeType.startsWith("video/") ? "video" : "file";
+    return {
+      id: "library-" + String(row.id),
+      libraryFileId: String(row.id),
+      messageId: 0,
+      conversationId: 0,
+      role: "library",
+      text: "",
+      created_at: String(row.created_at || ""),
+      kind,
+      name: String(row.file_name || "Library file"),
+      mimeType,
+      size: Number(row.file_size || 0),
+      path: String(row.storage_path || ""),
+      url: signed.signedUrl,
+    };
+  }));
+  return { assets: [...conversationAssets, ...libraryAssets.filter(Boolean)] };
+}
+
 async function loadWorkspaceLiveUpdates(
   adminDb: ReturnType<typeof createClient>,
   workspaceId: string,
   isSupport: boolean,
+  staffTitle: string | null,
 ) {
-  const bootstrap = await loadWorkspaceBootstrap(adminDb, workspaceId, isSupport, null);
+  const bootstrap = await loadWorkspaceBootstrap(adminDb, workspaceId, isSupport, staffTitle);
   return {
     websites: isSupport ? [] : bootstrap.websites,
     handoffs: bootstrap.handoffs,
@@ -501,7 +584,12 @@ Deno.serve(async (request: Request) => {
         return json({ ok: true, data, workspaceId }, 200, origin);
       }
       if (action === "workspace-live-updates") {
-        const data = await loadWorkspaceLiveUpdates(adminDb, workspaceId, isSupport);
+        const data = await loadWorkspaceLiveUpdates(adminDb, workspaceId, isSupport, staffTitle);
+        return json({ ok: true, data, workspaceId }, 200, origin);
+      }
+      if (action === "workspace-assets") {
+        if (isSupport) return json({ error: "Customer-support accounts cannot access the private media library." }, 403, origin);
+        const data = await loadWorkspaceAssets(adminDb, workspaceId);
         return json({ ok: true, data, workspaceId }, 200, origin);
       }
       if (action === "conversation-messages") {
