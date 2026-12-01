@@ -1956,6 +1956,7 @@ test("Account password changes require current-password reauthentication and vis
   const dashboard = await read("../src/routes/dashboard.tsx");
   const login = await read("../src/routes/login.tsx");
   const reset = await read("../src/routes/reset-password.tsx");
+  const integrations = await read("../src/routes/dashboard_.integrations.tsx");
   const toggle = await read("../src/components/password-visibility-toggle.tsx");
   const styles = await read("../src/styles.css");
 
@@ -1978,6 +1979,8 @@ test("Account password changes require current-password reauthentication and vis
   assert.match(dashboard, /misma-staff-password[\s\S]*?staffPasswordVisible/);
   assert.match(login, /PasswordVisibilityToggle/);
   assert.match(reset, /PasswordVisibilityToggle/);
+  assert.match(integrations, /renderApiKeyVisible/);
+  assert.match(integrations, /PasswordVisibilityToggle[\s\S]*?label="Render API key"/);
   assert.match(toggle, /aria-pressed=\{visible\}/);
   assert.match(toggle, /aria-label=\{visible \? `Hide \$\{label\}` : `Show \$\{label\}`\}/);
   assert.match(styles, /\.aichat-account-password-form/);
