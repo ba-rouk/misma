@@ -5189,6 +5189,64 @@ body:has(.aichat-main) {
   display:flex; align-items:center; justify-content:space-between; gap:16px;
   padding:13px 2px; border-top:1px solid #202630;
 }
+.aichat-account-password {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid #202630;
+}
+.aichat-account-password-heading h4 {
+  margin: 0;
+  color: #e5ebf4;
+  font: 600 var(--text-base)/1.35 var(--font-sans);
+}
+.aichat-account-password-heading p {
+  margin: 5px 0 0;
+  color: #8491a2;
+  font: 400 var(--text-sm)/1.45 var(--font-sans);
+}
+.aichat-account-password-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: min(100%, 460px);
+  margin-top: 15px;
+}
+.aichat-account-password-form .aichat-input-group {
+  min-width: 0;
+  margin: 0;
+}
+.aichat-account-password-form .aichat-input {
+  box-sizing: border-box;
+}
+.aichat-account-password-form .aichat-profile-error,
+.aichat-account-password-form .aichat-settings-status {
+  margin: 0;
+}
+.aichat-account-password-form .aichat-action-btn {
+  justify-self: start;
+  min-width: 150px;
+}
+@media (max-width: 767px) {
+  .aichat-account-password-form {
+    width: 100%;
+  }
+  .aichat-account-password-form .aichat-action-btn {
+    width: 100%;
+  }
+}
+html[data-misma-color-mode="light"] .aichat .aichat-account-password,
+.aichat[data-misma-color-mode="light"] .aichat-account-password {
+  border-top-color: #d1dae6;
+}
+html[data-misma-color-mode="light"] .aichat .aichat-account-password-heading h4,
+.aichat[data-misma-color-mode="light"] .aichat-account-password-heading h4 {
+  color: #172235 !important;
+}
+html[data-misma-color-mode="light"] .aichat .aichat-account-password-heading p,
+.aichat[data-misma-color-mode="light"] .aichat-account-password-heading p {
+  color: #526175 !important;
+}
+
 .aichat-settings-info-row strong,.aichat-settings-action-row strong {
   color:#e5ebf4; font:500 var(--text-base)/1.35 var(--font-sans);
 }
