@@ -1950,3 +1950,20 @@ test("Misma Appearance controls persist color mode, contrast, colors, typography
   assert.match(styles, /data-misma-contrast="increased"/);
   assert.match(styles, /data-misma-reduce-motion="true"/);
 });
+
+
+test("Account settings allow authenticated users to change their password", async () => {
+  const dashboard = await read("../src/routes/dashboard.tsx");
+  const styles = await read("../src/styles.css");
+  assert.match(dashboard, /id="settings-account"/);
+  assert.match(dashboard, /Change password/);
+  assert.match(dashboard, /misma-account-new-password/);
+  assert.match(dashboard, /misma-account-confirm-password/);
+  assert.match(dashboard, /autoComplete="new-password"/);
+  assert.match(dashboard, /await supabase\.auth\.getSession\(\)/);
+  assert.match(dashboard, /supabase\.auth\.updateUser\(\{ password: accountPasswordDraft \}\)/);
+  assert.match(dashboard, /setAccountPasswordMessage\("Your password has been updated successfully\."/);
+  assert.match(dashboard, /new passwords do not match/i);
+  assert.match(styles, /\.aichat-account-password-form/);
+  assert.match(styles, /@media \(max-width: 767px\)[\s\S]*?\.aichat-account-password-form/);
+});
