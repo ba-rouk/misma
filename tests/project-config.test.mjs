@@ -1109,7 +1109,7 @@ test("website scanning requests structured JSON, validates extraction and retrie
   assert.match(edge, /response_format:[\s\S]*json_schema/);
   assert.match(edge, /WEBSITE_EXTRACTION_SCHEMA\.safeParse/);
   assert.match(edge, /for \(let attempt = 0; attempt < 2; attempt \+= 1\)/);
-  assert.match(edge, /rawPreview: answer\.slice\(0, 1600\)/);
+  assert.match(edge, /rawPreview: generated\.answer\.slice\(0, 1600\)/);
   assert.match(edge, /AbortSignal\.timeout\(100_000\)/);
   assert.match(dashboard, /window\.setTimeout\(\(\) => controller\.abort\(\), 390_000\)/);
   assert.match(dashboard, /websiteScanFeedback\[site\.id\]/);
@@ -1560,7 +1560,7 @@ test("website chat widget uses live news search and clean plain-text business re
   assert.match(widget, /LIVE SEARCH RESULTS:/);
   assert.match(widget, /PLAIN-TEXT OUTPUT:/);
   assert.match(widget, /function normalizeAssistantText\(/);
-  assert.match(widget, /return \{ answer: normalizeAssistantText\(answer\) \|\| answer\.trim\(\), recommendations \}/);
+  assert.match(widget, /return \\{ answer: normalizeAssistantText\\(generated\\.answer\\) \\|\\| generated\\.answer\\.trim\\(\\), recommendations, usage: generated\\.usage \\}/);
   assert.match(widget, /Promise\.all\(\[/);
 });
 
