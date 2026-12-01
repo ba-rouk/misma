@@ -35,6 +35,13 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     }],
   },
   {
+    label: "Usage",
+    items: [{
+      id: "settings-usage", slug: "usage", label: "Website AI usage", icon: "usage",
+      group: "Usage", searchKeywords: ["usage", "tokens", "token consumption", "AI usage", "website usage", "widget usage", "visitor conversations", "input tokens", "output tokens", "analytics"],
+    }],
+  },
+  {
     label: "Data controls",
     items: [
       {
