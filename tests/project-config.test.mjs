@@ -1700,7 +1700,7 @@ test("landing page chat matches the embedded widget design and uses the branded 
   assert.match(landing, /All rights reserved/);
   assert.match(landingWidget, /Business assistant/);
   assert.match(landingWidget, /misma-guest-whatsapp/);
-  assert.match(landingWidget, /wa\\.me\\/250793607387/);
+  assert.ok(landingWidget.includes("https://wa.me/250793607387"));
   assert.match(landingWidget, /misma-guest-human/);
   assert.match(landingWidget, /misma-guest-handoff/);
   assert.match(landingWidget, /action:\\s*"human-request"/);
