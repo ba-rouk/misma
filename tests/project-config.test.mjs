@@ -1560,7 +1560,7 @@ test("website chat widget uses live news search and clean plain-text business re
   assert.match(widget, /LIVE SEARCH RESULTS:/);
   assert.match(widget, /PLAIN-TEXT OUTPUT:/);
   assert.match(widget, /function normalizeAssistantText\(/);
-  assert.match(widget, /return \{ answer: normalizeAssistantText\(answer\) \|\| answer\.trim\(\), recommendations \}/);
+  assert.match(widget, /return \\{ answer: normalizeAssistantText\\(generated\\.answer\\) \\|\\| generated\\.answer\\.trim\\(\\), recommendations, usage: generated\\.usage \\}/);
   assert.match(widget, /Promise\.all\(\[/);
 });
 
