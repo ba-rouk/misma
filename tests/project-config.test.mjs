@@ -1993,8 +1993,8 @@ test("workspace bootstrap uses a server-side membership check when PostgREST rej
   assert.match(api, /Authorization:\s*"Bearer " \+ token/);
 
   assert.match(admin, /userDb\.auth\.getUser\(token\)/);
-  assert.match(admin, /adminDb\.from\("workspace_members"\)/);
-  assert.match(admin, /adminDb\.from\("workspace_staff_access"\)/);
+  assert.match(admin, /adminDb\s*\.from\("workspace_members"\)/);
+  assert.match(admin, /adminDb\s*\.from\("workspace_staff_access"\)/);
   assert.match(admin, /eq\("workspace_id", workspaceId\)/);
   assert.match(admin, /eq\("user_id", userId\)/);
   assert.match(admin, /dashboard-bootstrap/);
