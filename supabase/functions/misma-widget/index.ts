@@ -1842,7 +1842,7 @@ async function recommendOfferingsFromDemand(db: Db, workspaceId: string) {
     "APPROVED KNOWLEDGE: " + JSON.stringify(knowledge.data || []),
     "RECENT CUSTOMER REQUESTS:\n" + visitorText,
   ].join("\n\n");
-  const extracted = parseJsonObject((await generateText(system, prompt)).answer);
+  const extracted = parseJsonObject(await generateText(system, prompt));
   const saved = await persistExtracted(db, workspaceId, "visitor_requests", "Demand analysis of recent customer conversations", extracted);
   return {
     summary: safeString(extracted.summary, 3000) || "Customer request analysis completed.",
