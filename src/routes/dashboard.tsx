@@ -2934,7 +2934,7 @@ function Dashboard() {
       textarea.style.height = "auto";
       const maxHeight = Math.min(190, window.innerWidth < 768 ? Math.round(window.innerHeight * 0.34) : 190);
       const contentHeight = textarea.scrollHeight;
-      textarea.style.height = `${Math.max(38, Math.min(contentHeight, maxHeight))}px`;
+      textarea.style.height = `${Math.max(34, Math.min(contentHeight, maxHeight))}px`;
       textarea.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
     };
     const frame = window.requestAnimationFrame(resize);
