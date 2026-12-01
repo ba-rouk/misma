@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 
 type Props = { label: string; value: string; onChange: (value: string) => void };
 
@@ -31,7 +32,7 @@ function hsvToHex(h: number, s: number, v: number) {
 }
 
 export function AppearanceColorPicker({ label, value, onChange }: Props) {
-  const initial = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(value) ? value : "#000000";
+  const initial = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(value) ? value : "#0F1724";
   const [open, setOpen] = useState(false);
   const [hsv, setHsv] = useState(() => hexToHsv(initial));
   const [hexDraft, setHexDraft] = useState(initial.slice(0, 7).toUpperCase());
@@ -63,7 +64,10 @@ export function AppearanceColorPicker({ label, value, onChange }: Props) {
   useEffect(() => {
     if (!open) return;
     const close = (event: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+      const target = event.target;
+      if (rootRef.current?.contains(target as Node)) return;
+      if (target instanceof Element && target.closest(".misma-color-picker-backdrop")) return;
+      setOpen(false);
     };
     const key = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
     document.addEventListener("pointerdown", close);
@@ -105,7 +109,7 @@ export function AppearanceColorPicker({ label, value, onChange }: Props) {
         <span className="misma-color-picker-trigger-hex">{value.toUpperCase()}</span>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5" /></svg>
       </button>
-      {open && (
+      {open && createPortal(
         <div className="misma-color-picker-backdrop" onPointerDown={event => { if (event.target === event.currentTarget) setOpen(false); }}>
           <div className="misma-color-picker-popover" role="dialog" aria-modal="true" aria-label={`${label} color picker`}>
           <div
@@ -146,7 +150,8 @@ export function AppearanceColorPicker({ label, value, onChange }: Props) {
             {saved.map((color, index) => <button key={`${color}-${index}`} type="button" aria-label={`Use color ${color}`} aria-pressed={color.toLowerCase() === current.toLowerCase()} className={color.toLowerCase() === current.toLowerCase() ? "is-selected" : ""} style={{ backgroundColor: color }} onClick={() => commit(color)} />)}
           </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
