@@ -1989,20 +1989,20 @@ test("workspace bootstrap uses a server-side membership check when PostgREST rej
   const bootstrapHandler = api.slice(bootstrapStart, bootstrapEnd);
   assert.match(bootstrapHandler, /invokeWorkspaceAdmin/);
   assert.doesNotMatch(bootstrapHandler, /ensureWorkspace/);
-  assert.match(api, /apikey:\\s*config\\.publishableKey/);
-  assert.match(api, /Authorization:\\s*"Bearer " \\+ token/);
+  assert.match(api, /apikey:\s*config\.publishableKey/);
+  assert.match(api, /Authorization:\s*"Bearer " \+ token/);
 
-  assert.match(admin, /userDb\\.auth\\.getUser\\(token\\)/);
-  assert.match(admin, /adminDb\\.from\\("workspace_members"\\)/);
-  assert.match(admin, /adminDb\\.from\\("workspace_staff_access"\\)/);
-  assert.match(admin, /eq\\("workspace_id", workspaceId\\)/);
-  assert.match(admin, /eq\\("user_id", userId\\)/);
+  assert.match(admin, /userDb\.auth\.getUser\(token\)/);
+  assert.match(admin, /adminDb\.from\("workspace_members"\)/);
+  assert.match(admin, /adminDb\.from\("workspace_staff_access"\)/);
+  assert.match(admin, /eq\("workspace_id", workspaceId\)/);
+  assert.match(admin, /eq\("user_id", userId\)/);
   assert.match(admin, /dashboard-bootstrap/);
   assert.match(admin, /workspace-live-updates/);
   assert.match(admin, /workspace-assets/);
   assert.match(admin, /conversation-messages/);
 
-  assert.match(chat, /authDb\\.auth\\.getUser\\(accessToken\\)/);
+  assert.match(chat, /authDb\.auth\.getUser\(accessToken\)/);
   assert.match(chat, /SUPABASE_SERVICE_ROLE_KEY/);
   assert.match(chat, /workspace_staff_access/);
   assert.match(chat, /Customer-support accounts cannot access private workspace chats/);
