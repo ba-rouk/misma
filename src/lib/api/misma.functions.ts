@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { ensureWebsiteWorkspace, ensureWorkspace } from "./workspace-context.server";
+import { getSupabaseConfig } from "../supabase";
 
 type WorkspaceAsset = {
   id: string;
@@ -42,137 +43,34 @@ async function recordAudit(
   if (error) throw new Error(`Could not record workspace activity: ${error.message}`);
 }
 
+
+async function invokeWorkspaceAdmin<T>(token: string, body: Record<string, unknown>): Promise<T> {
+  const config = getSupabaseConfig();
+  if (!config) throw new Error("Misma workspace services are not configured.");
+  const response = await fetch(config.url.replace(/\\/$/, "") + "/functions/v1/misma-workspace-admin", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: config.publishableKey,
+      Authorization: "Bearer " + token,
+      Origin: "https://misma.onrender.com",
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(45_000),
+  });
+  const payload = await response.json().catch(() => null) as Record<string, any> | null;
+  if (!response.ok || payload?.ok !== true) {
+    throw new Error(String(payload?.error || "Could not load your workspace. Please try again."));
+  }
+  return payload.data as T;
+}
+
 export const getMismaData = createServerFn({ method: "POST" })
   .validator(z.object({ token: auth, workspaceId: z.string().uuid().optional() }))
-  .handler(async ({ data }) => {
-    const { db, workspaceId, isSupport, staffTitle } = await ensureWorkspace(data.token, data.workspaceId, true);
-    if (isSupport) {
-      const [workspaceResult, customersResult, handoffsResult, notificationsResult] = await Promise.all([
-        db.from("workspaces").select("id,name").eq("id", workspaceId).single(),
-        db.from("contacts").select("id,name,email,phone,source,orders_count,lifetime_value_rwf,last_interaction").eq("workspace_id", workspaceId).order("last_interaction", { ascending: false }),
-        db.from("human_requests").select("id,conversation_id,contact_id,visitor_name,visitor_email,visitor_phone,reason,status,created_at,handled_at,contacts(name,email,phone)").eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
-        db.from("workspace_notifications").select("id,notification_type,title,body,conversation_id,contact_id,human_request_id,website_connection_id,is_read,created_at").eq("workspace_id", workspaceId).eq("notification_type", "human_request").order("created_at", { ascending: false }).limit(200),
-      ]);
-      return {
-        workspace: check(workspaceResult.data, workspaceResult.error),
-        conversations: [],
-        orders: [],
-        knowledge: [],
-        pendingKnowledge: [],
-        customers: check(customersResult.data, customersResult.error),
-        assets: [],
-        unreadVisitorMessages: [],
-        unreadVisitorCount: 0,
-        websites: [],
-        handoffs: check(handoffsResult.data, handoffsResult.error),
-        notifications: check(notificationsResult.data, notificationsResult.error),
-        products: [],
-        channelConnections: [],
-        accessMode: "support",
-        staffTitle,
-      };
-    }
-    const [workspaceResult, conversationsResult, ordersResult, knowledgeResult, pendingKnowledgeResult, customersResult, websitesResult, handoffsResult, notificationsResult, productsResult, channelConnectionsResult] =
-      await Promise.all([
-        db.from("workspaces").select("id,name,location,description,opening_hours,primary_language").eq("id", workspaceId).single(),
-        db.from("conversations").select("id,channel,latest_text,status,updated_at,group_name,contact_id,website_connection_id,incognito").eq("workspace_id", workspaceId).order("updated_at", { ascending: false }).limit(200),
-        db.from("orders").select("id,item,total_rwf,status,created_at,contacts(name)").eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
-        db.from("knowledge_entries").select("id,question,answer,source_type,source_ref,website_connection_id,room_id").eq("workspace_id", workspaceId).eq("approved", true).order("id", { ascending: false }),
-        db.from("knowledge_entries").select("id,question,answer,source_type,source_ref,website_connection_id,room_id,created_at").eq("workspace_id", workspaceId).eq("approved", false).order("id", { ascending: false }),
-        db.from("contacts").select("id,name,email,phone,source,orders_count,lifetime_value_rwf,last_interaction").eq("workspace_id", workspaceId).order("last_interaction", { ascending: false }),
-        db.from("website_connections").select("id,name,website_url,domain,public_key,widget_public_key,core_room_id,theme,theme_schema_version,theme_updated_at,theme_suggestions,detected_platform,instagram_url,whatsapp_country_code,whatsapp_number,whatsapp_message,gmail_address,widget_deleted_at,status,last_seen_at,last_scanned_at,created_at").eq("workspace_id", workspaceId).is("widget_deleted_at", null).order("created_at", { ascending: false }),
-        db.from("human_requests").select("id,conversation_id,contact_id,visitor_name,visitor_email,visitor_phone,reason,status,created_at,handled_at,conversations(channel,latest_text,updated_at),contacts(name,email,phone)").eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
-        db.from("workspace_notifications").select("id,notification_type,title,body,conversation_id,contact_id,human_request_id,website_connection_id,is_read,created_at").eq("workspace_id", workspaceId).eq("notification_type", "human_request").order("created_at", { ascending: false }).limit(200),
-        db.from("products_services").select("id,item_type,name,description,price_text,active,created_from,created_at").eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
-        db.from("channel_connections").select("id,channel,provider,display_name,external_id,phone_number,status,created_at").eq("workspace_id", workspaceId),
-      ]);
-    const workspace = check(workspaceResult.data, workspaceResult.error);
-    const rawConversations = check(conversationsResult.data, conversationsResult.error);
-    const websites = check(websitesResult.data, websitesResult.error);
-    const handoffs = check(handoffsResult.data, handoffsResult.error);
-    const notifications = check(notificationsResult.data, notificationsResult.error);
-    const products = check(productsResult.data, productsResult.error);
-    const channelConnections = check(channelConnectionsResult.data, channelConnectionsResult.error);
-    const visitorConversationIds = rawConversations
-      .filter((conversation: any) => String(conversation.channel || "").trim().toLowerCase() !== "dashboard")
-      .map((conversation: any) => Number(conversation.id));
-
-    const cleanConversationTitle = (value: unknown): string => {
-      const cleaned = String(value ?? "")
-        .replace(/^(?:(?:customer|visitor|user|human|contact|lead)\s*(?::|#|-)\s*)+/i, "")
-        .replace(/\s+/g, " ")
-        .trim();
-      if (!cleaned || /^(?:customer|visitor|user|human|contact|lead)(?:\s*[:#-].*)?$/i.test(cleaned)) return "";
-      if (/^(?:customer|visitor|user|human)[-_ ]+[0-9a-f-]{6,}$/i.test(cleaned)) return "";
-      return cleaned.slice(0, 72);
-    };
-
-    // Use the conversation's latest preview for labels instead of scanning up to
-    // 10,000 historical messages just to rebuild titles during every dashboard load.
-    const conversations = rawConversations.map((conversation: any) => ({
-      id: conversation.id,
-      channel: conversation.channel,
-      text: conversation.latest_text,
-      status: conversation.status,
-      updated_at: conversation.updated_at,
-      name: cleanConversationTitle(conversation.latest_text) || "New chat",
-      group_name: conversation.group_name || null,
-    }));
-
-    let unreadVisitorCount = 0;
-    let unreadVisitorMessages: Array<{
-      id: number;
-      conversationId: number;
-      text: string;
-      created_at: string;
-      channel: string;
-      conversationTitle: string;
-    }> = [];
-
-    if (visitorConversationIds.length) {
-      // One count+rows query replaces separate count, message, and title scans.
-      const { data: unreadRows, count, error } = await db.from("messages")
-        .select("id,conversation_id,text,created_at", { count: "exact" })
-        .in("conversation_id", visitorConversationIds)
-        .eq("role", "customer")
-        .eq("is_voice", false)
-        .is("read_at", null)
-        .order("created_at", { ascending: false })
-        .limit(50);
-      if (error) throw new Error("Could not load unread visitor messages.");
-
-      unreadVisitorCount = count ?? 0;
-      const conversationById = new Map<number, any>(
-        rawConversations.map((conversation: any) => [Number(conversation.id), conversation] as const),
-      );
-      unreadVisitorMessages = (unreadRows ?? []).map((message: any) => {
-        const conversationId = Number(message.conversation_id);
-        const conversation = conversationById.get(conversationId);
-        return {
-          id: Number(message.id),
-          conversationId,
-          text: String(message.text || ""),
-          created_at: String(message.created_at || ""),
-          channel: String(conversation?.channel || "Website"),
-          conversationTitle: cleanConversationTitle(conversation?.latest_text) || "Website visitor",
-        };
-      });
-    }
-
-    const orders = check(ordersResult.data, ordersResult.error).map((o: any) => ({
-      id: String(o.id), item: o.item, total_rwf: o.total_rwf, status: o.status,
-      customer: Array.isArray(o.contacts) ? o.contacts[0]?.name || "Customer" : o.contacts?.name || "Customer",
-    }));
-    const knowledge = check(knowledgeResult.data, knowledgeResult.error);
-    const pendingKnowledge = check(pendingKnowledgeResult.data, pendingKnowledgeResult.error);
-    const customers = check(customersResult.data, customersResult.error);
-    return {
-      workspace, conversations, orders, knowledge, pendingKnowledge, customers, assets: [],
-      unreadVisitorMessages, unreadVisitorCount, websites, handoffs, notifications, products, channelConnections,
-      accessMode: "owner" as const,
-      staffTitle: null,
-    };
-  });
+  .handler(async ({ data }) => invokeWorkspaceAdmin<any>(data.token, {
+    action: "dashboard-bootstrap",
+    ...(data.workspaceId ? { workspaceId: data.workspaceId } : {}),
+  }));
 
 /**
  * Load signed media URLs only when the Images or Library view is opened.
@@ -289,55 +187,11 @@ export const getWorkspaceAssets = createServerFn({ method: "POST" })
   });
 
 export const getWorkspaceLiveUpdates = createServerFn({ method: "POST" })
-  .validator(z.object({ token: auth }))
-  .handler(async ({ data }) => {
-    const { db, workspaceId, isSupport, staffTitle } = await ensureWorkspace(data.token, undefined, true);
-    if (isSupport) {
-      const [handoffsResult, notificationsResult, customersResult] = await Promise.all([
-        db.from("human_requests").select("id,conversation_id,contact_id,visitor_name,visitor_email,visitor_phone,reason,status,created_at,handled_at,contacts(name,email,phone)")
-          .eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
-        db.from("workspace_notifications").select("id,notification_type,title,body,conversation_id,contact_id,human_request_id,website_connection_id,is_read,created_at")
-          .eq("workspace_id", workspaceId).eq("notification_type", "human_request").order("created_at", { ascending: false }).limit(200),
-        db.from("contacts").select("id,name,email,phone,source,orders_count,lifetime_value_rwf,last_interaction")
-          .eq("workspace_id", workspaceId).order("last_interaction", { ascending: false }),
-      ]);
-      return {
-        websites: [],
-        handoffs: check(handoffsResult.data, handoffsResult.error),
-        notifications: check(notificationsResult.data, notificationsResult.error),
-        customers: check(customersResult.data, customersResult.error),
-        conversations: [],
-        channelConnections: [],
-        accessMode: "support" as const,
-        staffTitle,
-      };
-    }
-    const [websitesResult, handoffsResult, notificationsResult, customersResult, conversationsResult, channelsResult] =
-      await Promise.all([
-        db.from("website_connections").select("id,name,website_url,domain,public_key,status,last_seen_at,last_scanned_at,created_at")
-          .eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
-        db.from("human_requests").select("id,conversation_id,contact_id,visitor_name,visitor_email,visitor_phone,reason,status,created_at,handled_at,conversations(channel,latest_text,updated_at),contacts(name,email,phone)")
-          .eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
-        db.from("workspace_notifications").select("id,notification_type,title,body,conversation_id,contact_id,human_request_id,website_connection_id,is_read,created_at")
-          .eq("workspace_id", workspaceId).eq("notification_type", "human_request").order("created_at", { ascending: false }).limit(200),
-        db.from("contacts").select("id,name,email,phone,source,orders_count,lifetime_value_rwf,last_interaction")
-          .eq("workspace_id", workspaceId).order("last_interaction", { ascending: false }),
-        db.from("conversations").select("id,channel,latest_text,status,updated_at,group_name")
-          .eq("workspace_id", workspaceId).order("updated_at", { ascending: false }).limit(200),
-        db.from("channel_connections").select("id,channel,provider,display_name,external_id,phone_number,status,created_at")
-          .eq("workspace_id", workspaceId),
-      ]);
-    return {
-      websites: check(websitesResult.data, websitesResult.error),
-      handoffs: check(handoffsResult.data, handoffsResult.error),
-      notifications: check(notificationsResult.data, notificationsResult.error),
-      customers: check(customersResult.data, customersResult.error),
-      conversations: check(conversationsResult.data, conversationsResult.error),
-      channelConnections: check(channelsResult.data, channelsResult.error),
-      accessMode: "owner" as const,
-      staffTitle: null,
-    };
-  });
+  .validator(z.object({ token: auth, workspaceId: z.string().uuid().optional() }))
+  .handler(async ({ data }) => invokeWorkspaceAdmin<any>(data.token, {
+    action: "workspace-live-updates",
+    ...(data.workspaceId ? { workspaceId: data.workspaceId } : {}),
+  }));
 
 export const markHumanRequestNotificationRead = createServerFn({ method: "POST" })
   .validator(z.object({ token: auth, notificationId: z.number().int().positive() }))
@@ -568,46 +422,11 @@ export const saveWorkspaceProfile = createServerFn({ method: "POST" })
 
 export const getConversationMessages = createServerFn({ method: "POST" })
   .validator(z.object({ token: auth, conversationId: z.number().int().positive(), workspaceId: z.string().uuid().optional() }))
-  .handler(async ({ data }) => {
-    const { db, workspaceId } = await ensureWorkspace(data.token, data.workspaceId);
-    const { data: conv, error: convErr } = await db
-      .from("conversations")
-      .select("id,channel,latest_text,status,created_at,updated_at")
-      .eq("id", data.conversationId)
-      .eq("workspace_id", workspaceId)
-      .single();
-    if (convErr || !conv) throw new Error("Conversation not found.");
-
-    const { data: messages, error: msgErr } = await db
-      .from("messages")
-      .select("id,conversation_id,role,text,created_at,attachments")
-      .eq("conversation_id", data.conversationId)
-      .eq("is_voice", false)
-      .order("id", { ascending: true });
-    if (msgErr) throw new Error(msgErr.message);
-
-    const mappedMessages = await Promise.all((messages ?? []).map(async (m: any) => {
-      const attachments = Array.isArray(m.attachments)
-        ? await Promise.all(m.attachments.map(async (item: any) => {
-            if (!item || typeof item !== "object" || typeof item.path !== "string" ||
-                !item.path.startsWith(`${workspaceId}/`)) return item;
-            const { data: signed } = await db.storage
-              .from("misma-media")
-              .createSignedUrl(item.path, 3600);
-            return { ...item, ...(signed?.signedUrl ? { url: signed.signedUrl } : {}) };
-          }))
-        : [];
-      return {
-        id: String(m.id),
-        role: m.role as "customer" | "ai" | "human" | "system",
-        text: m.text as string,
-        created_at: m.created_at as string,
-        attachments,
-      };
-    }));
-
-    return { conversation: conv, messages: mappedMessages };
-  });
+  .handler(async ({ data }) => invokeWorkspaceAdmin<any>(data.token, {
+    action: "conversation-messages",
+    conversationId: data.conversationId,
+    ...(data.workspaceId ? { workspaceId: data.workspaceId } : {}),
+  }));
 
 export const getConversationActivity = createServerFn({ method: "POST" })
   .validator(z.object({
@@ -616,61 +435,19 @@ export const getConversationActivity = createServerFn({ method: "POST" })
     conversationId: z.number().int().positive(),
     afterMessageId: z.number().int().nonnegative().default(0),
   }))
-  .handler(async ({ data }) => {
-    const { db, workspaceId } = await ensureWorkspace(data.token, data.workspaceId);
-    const { data: conversation, error: conversationError } = await db.from("conversations")
-      .select("id,channel,status,visitor_typing_until")
-      .eq("id", data.conversationId)
-      .eq("workspace_id", workspaceId)
-      .maybeSingle();
-    if (conversationError || !conversation) throw new Error("Conversation not found.");
-    if (String(conversation.channel || "").toLowerCase() !== "website") {
-      throw new Error("Live customer activity is available for website conversations only.");
-    }
-
-    const { data: rows, error } = await db.from("messages")
-      .select("id,role,text,created_at,attachments")
-      .eq("conversation_id", data.conversationId)
-      .eq("is_voice", false)
-      .in("role", ["customer", "ai", "human"])
-      .gt("id", data.afterMessageId)
-      .order("id", { ascending: true })
-      .limit(30);
-    if (error) throw new Error("Could not refresh the customer conversation.");
-
-    return {
-      conversation: {
-        id: Number(conversation.id),
-        status: String(conversation.status || ""),
-        visitorTypingUntil: conversation.visitor_typing_until ?? null,
-      },
-      messages: (rows ?? []).map((message: any) => ({
-        id: String(message.id),
-        role: message.role as "customer" | "ai" | "human",
-        text: String(message.text || ""),
-        created_at: String(message.created_at || ""),
-        attachments: Array.isArray(message.attachments) ? message.attachments : [],
-      })),
-    };
-  });
+  .handler(async ({ data }) => invokeWorkspaceAdmin<any>(data.token, {
+    action: "conversation-activity",
+    workspaceId: data.workspaceId,
+    conversationId: data.conversationId,
+    afterMessageId: data.afterMessageId,
+  }));
 
 export const createConversation = createServerFn({ method: "POST" })
   .validator(z.object({ token: auth, title: z.string().optional() }))
-  .handler(async ({ data }) => {
-    const { db, workspaceId } = await ensureWorkspace(data.token);
-    const { data: conv, error } = await db
-      .from("conversations")
-      .insert({
-        workspace_id: workspaceId,
-        channel: "Dashboard",
-        latest_text: data.title || "New chat",
-        status: "AI",
-      })
-      .select("id,channel,latest_text,status,created_at,updated_at")
-      .single();
-    if (error || !conv) throw new Error(error?.message || "Could not start conversation.");
-    return { conversation: conv };
-  });
+  .handler(async ({ data }) => invokeWorkspaceAdmin<any>(data.token, {
+    action: "create-conversation",
+    ...(data.title ? { title: data.title } : {}),
+  }));
 
 export const createWorkspaceLibraryFile = createServerFn({ method: "POST" })
   .validator(z.object({
