@@ -54,8 +54,9 @@ test("saved appearance is applied before the app can paint", async () => {
   assert.match(root, /const appearanceBootstrap/);
   assert.match(root, /localStorage\.getItem\("misma_appearance_preferences"\)/);
   assert.match(root, /mismaThemeReady/);
-  assert.match(root, /#000000/);
-  assert.match(dashboard, /useState\("#000000"\)/);
+  assert.match(root, /#0F1724/);
+  assert.match(dashboard, /useState\("#0F1724"\)/);
+  assert.match(await read("../src/components/plugin-dashboard-layout.tsx"), /saved\.backgroundColor : "#0F1724"/);
 });
 
 test("non-settings standalone pages render the shared app sidebar", async () => {
@@ -152,4 +153,24 @@ test("Appearance color picker opens a shared reference-style modal on desktop an
   assert.ok(design.includes(".misma-color-picker-hex-field"));
   assert.ok(design.includes(".misma-color-picker-saved-heading"));
   assert.ok(design.includes("prefers-reduced-motion: reduce"));
+});
+
+
+test("new users get the same blue-black default and saved preferences remain intact", async () => {
+  const root = await read("../src/routes/__root.tsx");
+  const dashboard = await read("../src/routes/dashboard.tsx");
+  const picker = await read("../src/components/appearance-color-picker.tsx");
+  assert.match(root, /validColor\(saved\.backgroundColor\) \? saved\.backgroundColor : "#0F1724"/);
+  assert.match(dashboard, /setBackgroundColor\(parsed\.backgroundColor\)/);
+  assert.match(dashboard, /useState\("#0F1724"\)/);
+  assert.match(picker, /value\) \? value : "#0F1724"/);
+});
+
+test("appearance color picker is portaled above the settings page", async () => {
+  const picker = await read("../src/components/appearance-color-picker.tsx");
+  const design = await read("../src/misma-design-system.css");
+  assert.match(picker, /createPortal\(/);
+  assert.match(picker, /closest\("\.misma-color-picker-backdrop"\)/);
+  assert.match(design, /z-index: 2147483000/);
+  assert.match(design, /background: rgba\(7,11,18,\.84\)/);
 });
