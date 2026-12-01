@@ -1619,6 +1619,11 @@ function Dashboard() {
   const [accountDeleteConfirmation, setAccountDeleteConfirmation] = useState("");
   const [accountDeleting, setAccountDeleting] = useState(false);
   const [accountDeleteError, setAccountDeleteError] = useState("");
+  const [accountPasswordDraft, setAccountPasswordDraft] = useState("");
+  const [accountPasswordConfirmDraft, setAccountPasswordConfirmDraft] = useState("");
+  const [accountPasswordBusy, setAccountPasswordBusy] = useState(false);
+  const [accountPasswordMessage, setAccountPasswordMessage] = useState("");
+  const [accountPasswordError, setAccountPasswordError] = useState("");
   const [businessNameDraft, setBusinessNameDraft] = useState("");
   const [businessNameSaving, setBusinessNameSaving] = useState(false);
   const [businessNameSaved, setBusinessNameSaved] = useState(false);
@@ -1794,6 +1799,47 @@ function Dashboard() {
   const [voiceMenuOpen, setVoiceMenuOpen] = useState(false);
   const [aiSettings, setAiSettings] = useState<MismaAiSettings>(DEFAULT_MISMA_AI_SETTINGS);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+
+  async function updateAccountPassword() {
+    setAccountPasswordMessage("");
+    setAccountPasswordError("");
+
+    if (accountPasswordDraft.length < 8) {
+      setAccountPasswordError("Your new password must contain at least 8 characters.");
+      return;
+    }
+    if (accountPasswordDraft !== accountPasswordConfirmDraft) {
+      setAccountPasswordError("The new passwords do not match.");
+      return;
+    }
+
+    setAccountPasswordBusy(true);
+    try {
+      const supabase = getSupabaseClient();
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!sessionData.session) {
+        throw new Error("Your session has expired. Sign in again before changing your password.");
+      }
+
+      const { error } = await supabase.auth.updateUser({ password: accountPasswordDraft });
+      if (error) throw error;
+
+      setAccountPasswordDraft("");
+      setAccountPasswordConfirmDraft("");
+      setAccountPasswordMessage("Your password has been updated successfully.");
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "";
+      const friendly = /weak|short|password.*at least|password.*strength/i.test(message)
+        ? "Choose a stronger password that meets the password requirements."
+        : /session|jwt|token|not authenticated|auth session/i.test(message)
+          ? "Your session has expired. Sign in again before changing your password."
+          : "We couldn't update your password. Check the details and try again.";
+      setAccountPasswordError(friendly);
+    } finally {
+      setAccountPasswordBusy(false);
+    }
+  }
 
   async function sendHelpCenterRequest() {
     const email = (helpRequestEmail || profileEmail).trim().toLowerCase();
@@ -6957,6 +7003,55 @@ function Dashboard() {
                 <div className="aichat-settings-info-row"><strong>Name</strong><span>{profileName}</span></div>
                 <div className="aichat-settings-info-row"><strong>Email</strong><span>{profileEmail || "Not available"}</span></div>
                 <div className="aichat-settings-info-row"><strong>Workspace</strong><span>{workspace?.name || "Your workspace"}</span></div>
+                <div className="aichat-account-password">
+                  <div className="aichat-account-password-heading">
+                    <h4>Change password</h4>
+                    <p>Choose a new password to use when signing in to Misma.</p>
+                  </div>
+                  <form className="aichat-account-password-form" onSubmit={(event) => { event.preventDefault(); void updateAccountPassword(); }}>
+                    <div className="aichat-input-group">
+                      <label htmlFor="misma-account-new-password">New password</label>
+                      <input
+                        id="misma-account-new-password"
+                        className="aichat-input"
+                        type="password"
+                        name="new-password"
+                        autoComplete="new-password"
+                        minLength={8}
+                        maxLength={128}
+                        value={accountPasswordDraft}
+                        onChange={(event) => { setAccountPasswordDraft(event.target.value); setAccountPasswordError(""); setAccountPasswordMessage(""); }}
+                        placeholder="At least 8 characters"
+                        required
+                      />
+                    </div>
+                    <div className="aichat-input-group">
+                      <label htmlFor="misma-account-confirm-password">Confirm new password</label>
+                      <input
+                        id="misma-account-confirm-password"
+                        className="aichat-input"
+                        type="password"
+                        name="confirm-new-password"
+                        autoComplete="new-password"
+                        minLength={8}
+                        maxLength={128}
+                        value={accountPasswordConfirmDraft}
+                        onChange={(event) => { setAccountPasswordConfirmDraft(event.target.value); setAccountPasswordError(""); setAccountPasswordMessage(""); }}
+                        placeholder="Enter the new password again"
+                        required
+                      />
+                    </div>
+                    {accountPasswordError && <p className="aichat-profile-error" role="alert">{accountPasswordError}</p>}
+                    {accountPasswordMessage && <p className="aichat-settings-status" role="status" aria-live="polite">{accountPasswordMessage}</p>}
+                    <button
+                      type="submit"
+                      className="aichat-action-btn"
+                      disabled={accountPasswordBusy || accountPasswordDraft.length < 8 || !accountPasswordConfirmDraft}
+                    >
+                      {accountPasswordBusy ? "Updating password…" : "Update password"}
+                    </button>
+                  </form>
+                </div>
 <button type="button" className="aichat-settings-delete-account" onClick={() => { setAccountDeleteConfirmation(""); setAccountDeleteError(""); setAccountDeleteOpen(true); }}>
                   Delete account
                 </button>
