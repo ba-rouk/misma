@@ -206,8 +206,6 @@ export function WebsiteAIUsageSettings({
             <h4 id="misma-website-usage-sites-title">Usage by website</h4>
             {!summary.websites.length ? (
               <p className="misma-website-usage-empty">No websites are connected to this workspace yet.</p>
-            ) : summary.websites.every((site) => site.requests === 0) ? (
-              <p className="misma-website-usage-empty">No website widget replies have been recorded in this period. Usage will appear here as visitors chat with your websites.</p>
             ) : summary.websites.map((site) => (
               <article className="misma-website-usage-site" key={site.id}>
                 <div className="misma-website-usage-site-heading">
