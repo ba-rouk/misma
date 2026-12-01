@@ -1703,7 +1703,7 @@ test("landing page chat matches the embedded widget design and uses the branded 
   assert.ok(landingWidget.includes("https://wa.me/250793607387"));
   assert.match(landingWidget, /misma-guest-human/);
   assert.match(landingWidget, /misma-guest-handoff/);
-  assert.match(landingWidget, /action:\\s*"human-request"/);
+  assert.ok(landingWidget.includes('action: "human-request"'));
   assert.match(landingWidget, /WhatsAppIcon/);
 
   assert.ok(styles.includes(".misma-guest-header {"));
