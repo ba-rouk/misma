@@ -1976,3 +1976,34 @@ test("dashboard composer is slightly shorter while retaining full-size action co
   assert.match(styles, /height: 34px;\s*min-height: 34px;/);
   assert.match(styles, /\.misma-voice-primary[^}]*?44px/s);
 });
+
+
+test("workspace bootstrap uses a server-side membership check when PostgREST rejects the user JWT", async () => {
+  const api = await read("../src/lib/api/misma.functions.ts");
+  const admin = await read("../supabase/functions/misma-workspace-admin/index.ts");
+  const chat = await read("../supabase/functions/misma-chat/index.ts");
+
+  const bootstrapStart = api.indexOf("export const getMismaData");
+  const bootstrapEnd = api.indexOf("export const getWorkspaceAssets", bootstrapStart);
+  assert.ok(bootstrapStart >= 0 && bootstrapEnd > bootstrapStart);
+  const bootstrapHandler = api.slice(bootstrapStart, bootstrapEnd);
+  assert.match(bootstrapHandler, /invokeWorkspaceAdmin/);
+  assert.doesNotMatch(bootstrapHandler, /ensureWorkspace/);
+  assert.match(api, /apikey:\\s*config\\.publishableKey/);
+  assert.match(api, /Authorization:\\s*"Bearer " \\+ token/);
+
+  assert.match(admin, /userDb\\.auth\\.getUser\\(token\\)/);
+  assert.match(admin, /adminDb\\.from\\("workspace_members"\\)/);
+  assert.match(admin, /adminDb\\.from\\("workspace_staff_access"\\)/);
+  assert.match(admin, /eq\\("workspace_id", workspaceId\\)/);
+  assert.match(admin, /eq\\("user_id", userId\\)/);
+  assert.match(admin, /dashboard-bootstrap/);
+  assert.match(admin, /workspace-live-updates/);
+  assert.match(admin, /workspace-assets/);
+  assert.match(admin, /conversation-messages/);
+
+  assert.match(chat, /authDb\\.auth\\.getUser\\(accessToken\\)/);
+  assert.match(chat, /SUPABASE_SERVICE_ROLE_KEY/);
+  assert.match(chat, /workspace_staff_access/);
+  assert.match(chat, /Customer-support accounts cannot access private workspace chats/);
+});
