@@ -1952,12 +1952,15 @@ test("Misma Appearance controls persist color mode, contrast, colors, typography
 });
 
 
-test("workspace bootstrap explains future-issued JWT errors without treating them as missing workspaces", async () => {
+test("workspace bootstrap explains Supabase PGRST303 as an infrastructure upgrade, not missing workspace data", async () => {
   const context = await read("../src/lib/api/workspace-context.server.ts");
+  assert.match(context, /PGRST303/);
   assert.match(context, /JWT issued at future/i);
-  assert.match(context, /time-synchronization issue/);
+  assert.match(context, /PostgREST infrastructure clock-validation issue/);
+  assert.match(context, /PostgREST 14\\.18 or newer/);
+  assert.match(context, /Project Settings > Infrastructure > Project upgrades/);
   assert.match(context, /not a missing or deleted workspace/);
-  assert.match(context, /Refresh the page/);
+  assert.match(context, /connected websites remain intact/);
 });
 
 test("dashboard composer is slightly shorter while retaining full-size action controls", async () => {
