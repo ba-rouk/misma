@@ -121,15 +121,18 @@ export function WebsiteAIUsageSettings({
     let current = true;
     setLoading(true);
     setError("");
-    void getSupabaseClient()
-      .rpc("get_website_widget_usage_summary", {
-        p_workspace_id: workspaceId,
-        p_days: periodDays,
-      })
-      .then(({ data, error: queryError }) => {
+
+    const loadUsage = async () => {
+      try {
+        const { data, error: queryError } = await getSupabaseClient()
+          .rpc("get_website_widget_usage_summary", {
+            p_workspace_id: workspaceId,
+            p_days: periodDays,
+          });
         if (!current) return;
         if (queryError) throw new Error(queryError.message || "Could not load website usage.");
         if (!data) throw new Error("The usage summary was empty.");
+
         const parsed = parseUsageSummary(data);
         const usageByWebsite = new Map(parsed.websites.map((site) => [site.id, site]));
         const connected = connectedWebsites.map((website): UsageWebsite => usageByWebsite.get(String(website.id)) || ({
@@ -149,14 +152,15 @@ export function WebsiteAIUsageSettings({
           ...parsed,
           websites: [...connected, ...removed].sort((left, right) => right.total_tokens - left.total_tokens),
         });
-      })
-      .catch((cause: unknown) => {
+      } catch (cause) {
         if (!current) return;
         setError(cause instanceof Error ? cause.message : "Could not load website usage.");
-      })
-      .finally(() => {
+      } finally {
         if (current) setLoading(false);
-      });
+      }
+    };
+
+    void loadUsage();
     return () => { current = false; };
   }, [active, workspaceId, periodDays, refreshVersion, connectedWebsites]);
 
