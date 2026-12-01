@@ -356,18 +356,89 @@ async function loadWorkspaceLiveUpdates(
   isSupport: boolean,
   staffTitle: string | null,
 ) {
-  const bootstrap = await loadWorkspaceBootstrap(adminDb, workspaceId, isSupport, staffTitle);
+  if (isSupport) {
+    const [handoffsResult, notificationsResult, customersResult] = await Promise.all([
+      adminDb.from("human_requests").select("id,conversation_id,contact_id,visitor_name,visitor_email,visitor_phone,reason,status,created_at,handled_at,contacts(name,email,phone)")
+        .eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
+      adminDb.from("workspace_notifications").select("id,notification_type,title,body,conversation_id,contact_id,human_request_id,website_connection_id,is_read,created_at")
+        .eq("workspace_id", workspaceId).eq("notification_type", "human_request")
+        .order("created_at", { ascending: false }).limit(200),
+      adminDb.from("contacts").select("id,name,email,phone,source,orders_count,lifetime_value_rwf,last_interaction")
+        .eq("workspace_id", workspaceId).order("last_interaction", { ascending: false }),
+    ]);
+    return {
+      websites: [],
+      handoffs: checked(handoffsResult.data, handoffsResult.error, "customer handoffs"),
+      notifications: checked(notificationsResult.data, notificationsResult.error, "notifications"),
+      customers: checked(customersResult.data, customersResult.error, "customers"),
+      conversations: [],
+      channelConnections: [],
+      unreadVisitorMessages: [],
+      unreadVisitorCount: 0,
+      accessMode: "support",
+      staffTitle,
+    };
+  }
+
+  const [websitesResult, handoffsResult, notificationsResult, customersResult, conversationsResult, channelsResult] =
+    await Promise.all([
+      adminDb.from("website_connections").select("id,name,website_url,domain,public_key,status,last_seen_at,last_scanned_at,created_at")
+        .eq("workspace_id", workspaceId).is("widget_deleted_at", null).order("created_at", { ascending: false }),
+      adminDb.from("human_requests").select("id,conversation_id,contact_id,visitor_name,visitor_email,visitor_phone,reason,status,created_at,handled_at,conversations(channel,latest_text,updated_at),contacts(name,email,phone)")
+        .eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
+      adminDb.from("workspace_notifications").select("id,notification_type,title,body,conversation_id,contact_id,human_request_id,website_connection_id,is_read,created_at")
+        .eq("workspace_id", workspaceId).eq("notification_type", "human_request")
+        .order("created_at", { ascending: false }).limit(200),
+      adminDb.from("contacts").select("id,name,email,phone,source,orders_count,lifetime_value_rwf,last_interaction")
+        .eq("workspace_id", workspaceId).order("last_interaction", { ascending: false }),
+      adminDb.from("conversations").select("id,channel,latest_text,status,updated_at,group_name")
+        .eq("workspace_id", workspaceId).order("updated_at", { ascending: false }).limit(200),
+      adminDb.from("channel_connections").select("id,channel,provider,display_name,external_id,phone_number,status,created_at")
+        .eq("workspace_id", workspaceId),
+    ]);
+
+  const conversations = checked(conversationsResult.data, conversationsResult.error, "conversations");
+  const visitorConversationIds = conversations
+    .filter((conversation: AnyRecord) => String(conversation.channel || "").trim().toLowerCase() !== "dashboard")
+    .map((conversation: AnyRecord) => Number(conversation.id));
+  let unreadVisitorCount = 0;
+  let unreadVisitorMessages: AnyRecord[] = [];
+  if (visitorConversationIds.length) {
+    const { data: unreadRows, count, error } = await adminDb.from("messages")
+      .select("id,conversation_id,text,created_at", { count: "exact" })
+      .in("conversation_id", visitorConversationIds).eq("role", "customer")
+      .eq("is_voice", false).is("read_at", null)
+      .order("created_at", { ascending: false }).limit(50);
+    if (error) throw new Error("Could not load unread visitor messages.");
+    unreadVisitorCount = count ?? 0;
+    const conversationById = new Map<number, AnyRecord>(
+      conversations.map((conversation: AnyRecord) => [Number(conversation.id), conversation] as const),
+    );
+    unreadVisitorMessages = (unreadRows ?? []).map((message: AnyRecord) => {
+      const conversationId = Number(message.conversation_id);
+      const conversation = conversationById.get(conversationId);
+      return {
+        id: Number(message.id),
+        conversationId,
+        text: String(message.text || ""),
+        created_at: String(message.created_at || ""),
+        channel: String(conversation?.channel || "Website"),
+        conversationTitle: cleanConversationTitle(conversation?.latest_text) || "Website visitor",
+      };
+    });
+  }
+
   return {
-    websites: isSupport ? [] : bootstrap.websites,
-    handoffs: bootstrap.handoffs,
-    notifications: bootstrap.notifications,
-    customers: bootstrap.customers,
-    conversations: bootstrap.conversations,
-    channelConnections: bootstrap.channelConnections,
-    unreadVisitorMessages: bootstrap.unreadVisitorMessages,
-    unreadVisitorCount: bootstrap.unreadVisitorCount,
-    accessMode: bootstrap.accessMode,
-    staffTitle: bootstrap.staffTitle,
+    websites: checked(websitesResult.data, websitesResult.error, "connected websites"),
+    handoffs: checked(handoffsResult.data, handoffsResult.error, "customer handoffs"),
+    notifications: checked(notificationsResult.data, notificationsResult.error, "notifications"),
+    customers: checked(customersResult.data, customersResult.error, "customers"),
+    conversations,
+    channelConnections: checked(channelsResult.data, channelsResult.error, "connected channels"),
+    unreadVisitorMessages,
+    unreadVisitorCount,
+    accessMode: "owner",
+    staffTitle: null,
   };
 }
 
