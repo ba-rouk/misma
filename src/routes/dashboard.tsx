@@ -48,7 +48,6 @@ import { SETTINGS_GROUPS, SETTINGS_ITEMS, getSettingsItemById, getSettingsItemBy
 import { SettingsDetail, SettingsHome } from "../components/settings-mobile";
 import { BackButton } from "../components/misma-page-header";
 import { AppearanceColorPicker } from "../components/appearance-color-picker";
-import { WebsiteAIUsageSettings } from "../components/website-ai-usage-settings";
 
 const useIsomorphicLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -191,7 +190,6 @@ function SettingsNavIcon({ kind }: { kind: string }) {
         : kind === "privacy" ? <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" /><path d="m9 12 2 2 4-4" /></>
         : kind === "history" ? <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>
         : kind === "manage" ? <><circle cx="9" cy="8" r="3.25" /><path d="M3 20a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.5" /></>
-        : kind === "usage" ? <><path d="M4 19V9M10 19V5M16 19v-7M22 19V3" /><path d="M2 19h21" /></>
         : kind === "about" ? <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 7h.01" /></>
         : kind === "help" ? <><circle cx="12" cy="12" r="9" /><path d="M9.6 9a2.5 2.5 0 1 1 4.6 1.3c-.9 1.1-2.2 1.4-2.2 3M12 17h.01" /></>
         : <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M13 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" /></>}
@@ -6964,15 +6962,7 @@ function Dashboard() {
                 </button>
               </section>
 
-<section id="settings-usage" hidden={selectedSettingsSection !== "settings-usage"} className="aichat-card aichat-settings-card misma-website-usage-settings">
-                <div className="aichat-settings-section-heading">
-                  <span className="aichat-settings-section-icon" aria-hidden="true"><SettingsNavIcon kind="usage" /></span>
-                  <span><h3>Website AI usage</h3><p>See how many AI tokens visitor conversations use on each connected website.</p></span>
-                </div>
-                <WebsiteAIUsageSettings workspaceId={workspace?.id || ""} active={selectedSettingsSection === "settings-usage"} connectedWebsites={connectedWebsites} />
-              </section>
-
-              <section id="settings-accent" hidden={selectedSettingsSection !== "settings-accent"} className="aichat-card aichat-settings-card">
+<section id="settings-accent" hidden={selectedSettingsSection !== "settings-accent"} className="aichat-card aichat-settings-card">
                 <div className="aichat-settings-section-heading">
                   <span className="aichat-settings-section-icon" aria-hidden="true">◐</span>
                   <span><h3>Appearance</h3><p>Personalize the colors used by Misma on this device.</p></span>
