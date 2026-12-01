@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { MismaIcon } from "../components/misma-icon";
+import { PasswordVisibilityToggle } from "../components/password-visibility-toggle";
 import { useEffect, useState } from "react";
 import { getSupabaseClient, getSupabaseConfig } from "../lib/supabase";
 
@@ -297,13 +298,12 @@ function Login() {
                   placeholder="........."
                   required
                 />
-                <button
-                  type="button"
+                <PasswordVisibilityToggle
+                  visible={showPassword}
+                  onToggle={() => setShowPassword((value) => !value)}
+                  label="password"
                   className="login-show-password"
-                  onClick={() => setShowPassword((value) => !value)}
-                >
-                  {showPassword ? "Hide" : "Show"}
-                </button>
+                />
               </span>
             </label>
             {signup && (
@@ -319,13 +319,12 @@ function Login() {
                     placeholder="Enter your password again"
                     required
                   />
-                  <button
-                    type="button"
+                  <PasswordVisibilityToggle
+                    visible={showConfirmPassword}
+                    onToggle={() => setShowConfirmPassword((value) => !value)}
+                    label="password confirmation"
                     className="login-show-password"
-                    onClick={() => setShowConfirmPassword((value) => !value)}
-                  >
-                    {showConfirmPassword ? "Hide" : "Show"}
-                  </button>
+                  />
                 </span>
               </label>
             )}
