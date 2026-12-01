@@ -1699,8 +1699,13 @@ test("landing page chat matches the embedded widget design and uses the branded 
   assert.doesNotMatch(landing, /href="#product">Product/);
   assert.match(landing, /All rights reserved/);
   assert.match(landingWidget, /Business assistant/);
-  assert.match(landingWidget, /misma-guest-gmail/);
-  assert.match(landingWidget, /viewBox="0 0 48 48"/);
+  assert.match(landingWidget, /misma-guest-whatsapp/);
+  assert.match(landingWidget, /wa\\.me\\/250793607387/);
+  assert.match(landingWidget, /misma-guest-human/);
+  assert.match(landingWidget, /misma-guest-handoff/);
+  assert.match(landingWidget, /action:\\s*"human-request"/);
+  assert.match(landingWidget, /WhatsAppIcon/);
+
   assert.ok(styles.includes(".misma-guest-header {"));
   assert.ok(styles.includes("background: #111827"));
   assert.ok(styles.includes("background: #f8fafc"));
