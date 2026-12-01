@@ -4,21 +4,7 @@ import { z } from "zod";
 import { ensureWebsiteWorkspace, ensureWorkspace } from "./workspace-context.server";
 import { getSupabaseConfig } from "../supabase";
 
-type WorkspaceAsset = {
-  id: string;
-  messageId: number;
-  conversationId: number;
-  role: string;
-  text: string;
-  created_at: string;
-  kind: string;
-  name: string;
-  mimeType: string;
-  size: number;
-  path: string;
-  url: string;
-  libraryFileId?: string;
-};
+
 
 const auth = z.string().min(20);
 function check<T>(data: T | null, error: { message: string } | null): T {
@@ -79,112 +65,9 @@ export const getMismaData = createServerFn({ method: "POST" })
  */
 export const getWorkspaceAssets = createServerFn({ method: "POST" })
   .validator(z.object({ token: auth }))
-  .handler(async ({ data }) => {
-    const { db, workspaceId } = await ensureWorkspace(data.token);
-    const [conversationsResult, libraryFilesResult] = await Promise.all([
-      db.from("conversations").select("id")
-        .eq("workspace_id", workspaceId)
-        .order("updated_at", { ascending: false })
-        .limit(200),
-      db.from("workspace_library_files")
-        .select("id,storage_path,file_name,mime_type,file_size,created_at")
-        .eq("workspace_id", workspaceId)
-        .order("created_at", { ascending: false })
-        .limit(200),
-    ]);
-    const conversations = check(conversationsResult.data, conversationsResult.error);
-    const libraryFiles = check(libraryFilesResult.data, libraryFilesResult.error);
-    const conversationIds = conversations.map((conversation: any) => conversation.id);
-
-    const assetRowsResult = conversationIds.length
-      ? await db.from("messages")
-        .select("id,conversation_id,role,text,created_at,attachments")
-        .in("conversation_id", conversationIds)
-        .order("id", { ascending: false })
-        .limit(250)
-      : { data: [] as any[], error: null };
-    if (assetRowsResult.error) throw new Error("Could not load your workspace media library.");
-
-    const assetJobs: Array<Promise<WorkspaceAsset | null>> = [];
-    for (const row of assetRowsResult.data ?? []) {
-      const attachments: unknown[] = Array.isArray(row.attachments) ? row.attachments : [];
-      attachments.forEach((rawAttachment, index) => {
-        if (!rawAttachment || typeof rawAttachment !== "object" || Array.isArray(rawAttachment)) return;
-        const item = rawAttachment as Record<string, unknown>;
-        const kind = typeof item.kind === "string" ? item.kind : "file";
-        if (kind === "video-frame" || kind === "video-job") return;
-        const path = typeof item.path === "string" && item.path.startsWith(`${workspaceId}/`)
-          ? item.path
-          : "";
-        const originalUrl = typeof item.url === "string" && /^https:\/\//i.test(item.url)
-          ? item.url
-          : "";
-        if (!path && !originalUrl) return;
-
-        assetJobs.push((async () => {
-          let url = originalUrl;
-          if (path) {
-            const { data: signed } = await db.storage.from("misma-media").createSignedUrl(path, 3600);
-            if (signed?.signedUrl) url = signed.signedUrl;
-          }
-          if (!url) return null;
-          return {
-            id: String(row.id) + "-" + index,
-            messageId: Number(row.id),
-            conversationId: Number(row.conversation_id),
-            role: typeof row.role === "string" ? row.role : "",
-            text: typeof row.text === "string" ? row.text : "",
-            created_at: typeof row.created_at === "string" ? row.created_at : "",
-            kind,
-            name: typeof item.name === "string" ? item.name : "Workspace file",
-            mimeType: typeof item.mimeType === "string" ? item.mimeType : "",
-            size: typeof item.size === "number" && Number.isFinite(item.size) ? item.size : 0,
-            path,
-            url,
-          };
-        })());
-      });
-    }
-
-    const [conversationAssets, libraryAssets] = await Promise.all([
-      (async () => {
-        const signedAssets: WorkspaceAsset[] = [];
-        for (let index = 0; index < assetJobs.length; index += 30) {
-          const batch = await Promise.all(assetJobs.slice(index, index + 30));
-          signedAssets.push(...batch.filter((asset): asset is WorkspaceAsset => asset !== null));
-        }
-        return signedAssets;
-      })(),
-      Promise.all(libraryFiles.map(async (row: any): Promise<WorkspaceAsset | null> => {
-        const { data: signed, error } = await db.storage.from("misma-media").createSignedUrl(row.storage_path, 3600);
-        if (error || !signed?.signedUrl) return null;
-        const mimeType = String(row.mime_type || "application/octet-stream");
-        const kind = mimeType.startsWith("image/") ? "image" : mimeType.startsWith("video/") ? "video" : "file";
-        return {
-          id: "library-" + String(row.id),
-          libraryFileId: String(row.id),
-          messageId: 0,
-          conversationId: 0,
-          role: "library",
-          text: "",
-          created_at: String(row.created_at || ""),
-          kind,
-          name: String(row.file_name || "Library file"),
-          mimeType,
-          size: Number(row.file_size || 0),
-          path: String(row.storage_path),
-          url: signed.signedUrl,
-        };
-      })),
-    ]);
-
-    return {
-      assets: [
-        ...conversationAssets.filter((asset): asset is WorkspaceAsset => asset !== null),
-        ...libraryAssets.filter((asset): asset is WorkspaceAsset => asset !== null),
-      ],
-    };
-  });
+  .handler(async ({ data }) => invokeWorkspaceAdmin<any>(data.token, {
+    action: "workspace-assets",
+  }));
 
 export const getWorkspaceLiveUpdates = createServerFn({ method: "POST" })
   .validator(z.object({ token: auth, workspaceId: z.string().uuid().optional() }))
