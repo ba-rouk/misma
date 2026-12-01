@@ -1,5 +1,3 @@
-import type { CSSProperties } from "react";
-
 type PasswordVisibilityToggleProps = {
   visible: boolean;
   onToggle: () => void;
