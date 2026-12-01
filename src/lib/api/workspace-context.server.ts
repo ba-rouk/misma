@@ -38,7 +38,7 @@ export async function ensureWorkspace(
     const message = String(membershipError.message || "Workspace membership could not be read.");
     const errorCode = String(membershipError.code || "");
     if (errorCode === "PGRST303" || /JWT issued at future/i.test(message)) {
-      throw new Error("Supabase's Data API rejected this signed-in session with PGRST303 (JWT issued at future). This is a known PostgREST infrastructure clock-validation issue on older releases, not a missing or deleted workspace. Upgrade this Supabase project to PostgREST 14.18 or newer in Project Settings > Infrastructure > Project upgrades. If no upgrade is available, contact Supabase Support and include project ref grlrrmebnthxguluybgb. Your workspace and connected websites remain intact.");
+      throw new Error("Could not load your workspace right now. Please try again later.");
     }
     throw new Error(`Could not load your workspace: ${message}`);
   }
