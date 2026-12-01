@@ -2345,7 +2345,7 @@ Deno.serve(async (request: Request) => {
       if (tokenUsage) {
         const usageSaved = await db.from("website_widget_usage_events").insert({
           workspace_id: site.workspace_id,
-          website_connection_id: site.id,
+          website_id: site.id,
           website_name: safeString(site.name, 120) || safeString(site.domain, 180),
           website_domain: safeString(site.domain, 180),
           conversation_id: conversation.id,
