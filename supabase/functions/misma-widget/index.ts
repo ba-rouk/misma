@@ -1437,7 +1437,7 @@ async function extractBusinessData(inputText: string, sourceName: string, scanSi
       console.error("[misma-widget] Website extraction failed JSON/Zod validation.", {
         attempt: attempt + 1,
         reason: error instanceof Error ? error.message.slice(0, 400) : "unknown",
-        rawPreview: answer.slice(0, 1600),
+        rawPreview: generated.answer.slice(0, 1600),
       });
       if (attempt === 1) throw new Error("Misma could not convert this website into valid structured knowledge after two attempts. Please retry the scan.");
     }
