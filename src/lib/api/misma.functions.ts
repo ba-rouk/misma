@@ -33,7 +33,7 @@ async function recordAudit(
 async function invokeWorkspaceAdmin<T>(token: string, body: Record<string, unknown>): Promise<T> {
   const config = getSupabaseConfig();
   if (!config) throw new Error("Misma workspace services are not configured.");
-  const response = await fetch(config.url.replace(/\\/$/, "") + "/functions/v1/misma-workspace-admin", {
+  const response = await fetch(config.url.replace(/\/$/, "") + "/functions/v1/misma-workspace-admin", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
