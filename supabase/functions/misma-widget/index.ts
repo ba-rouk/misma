@@ -254,7 +254,57 @@ function providerList() {
   add("cohere", "COHERE_API_KEY", "COHERE_MODEL", "command-a-plus-05-2026", "https://api.cohere.com/v2/chat", "cohere");
   return providers;
 }
-async function generateText(systemPrompt: string, prompt: string, structuredOutput?: AnyRecord, scanSignal?: AbortSignal, voice = false): Promise<string> {
+type WidgetTokenUsage = {
+  inputTokens: number | null;
+  outputTokens: number | null;
+  totalTokens: number | null;
+  usageStatus: "reported" | "partial" | "unavailable";
+};
+type GeneratedWidgetText = { answer: string; usage: WidgetTokenUsage };
+
+function safeTokenCount(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const count = Number(value);
+  return Number.isSafeInteger(count) && count >= 0 ? count : null;
+}
+
+function readWidgetTokenUsage(result: AnyRecord, kind: "gemini" | "openai" | "cohere"): WidgetTokenUsage {
+  const usage = isRecord(result.usage) ? result.usage : {};
+  let inputTokens: number | null = null;
+  let outputTokens: number | null = null;
+  let totalTokens: number | null = null;
+
+  if (kind === "gemini") {
+    const metadata = isRecord(result.usageMetadata) ? result.usageMetadata : {};
+    inputTokens = safeTokenCount(metadata.promptTokenCount);
+    const candidates = safeTokenCount(metadata.candidatesTokenCount);
+    const thoughts = safeTokenCount(metadata.thoughtsTokenCount) || 0;
+    outputTokens = candidates === null ? null : candidates + thoughts;
+    totalTokens = safeTokenCount(metadata.totalTokenCount);
+  } else if (kind === "cohere") {
+    const tokens = isRecord(usage.tokens) ? usage.tokens : {};
+    const billed = isRecord(usage.billed_units) ? usage.billed_units : {};
+    inputTokens = safeTokenCount(tokens.input_tokens ?? billed.input_tokens);
+    outputTokens = safeTokenCount(tokens.output_tokens ?? billed.output_tokens);
+    totalTokens = safeTokenCount(tokens.total_tokens);
+  } else {
+    inputTokens = safeTokenCount(usage.prompt_tokens ?? usage.input_tokens);
+    outputTokens = safeTokenCount(usage.completion_tokens ?? usage.output_tokens);
+    totalTokens = safeTokenCount(usage.total_tokens);
+  }
+
+  if (totalTokens === null && inputTokens !== null && outputTokens !== null) {
+    totalTokens = inputTokens + outputTokens;
+  }
+  const usageStatus = inputTokens !== null && outputTokens !== null && totalTokens !== null
+    ? "reported"
+    : inputTokens !== null || outputTokens !== null || totalTokens !== null
+      ? "partial"
+      : "unavailable";
+  return { inputTokens, outputTokens, totalTokens, usageStatus };
+}
+
+async function generateText(systemPrompt: string, prompt: string, structuredOutput?: AnyRecord, scanSignal?: AbortSignal, voice = false): Promise<GeneratedWidgetText> {
   const providers = providerList();
   if (!providers.length) throw new Error("No text AI provider is configured.");
   let providerAttempt = 0;
@@ -328,7 +378,7 @@ async function generateText(systemPrompt: string, prompt: string, structuredOutp
         const parts = result?.message?.content;
         if (Array.isArray(parts)) answer = parts.map((item: AnyRecord) => safeString(item?.text, 32000)).join("");
       } else answer = safeString(result?.choices?.[0]?.message?.content, 32000);
-      if (answer) return answer;
+      if (answer) return { answer, usage: readWidgetTokenUsage(result, provider.kind) };
     } catch (error) {
       console.warn("[misma-widget] AI fallback after " + provider.name + " failure: " + (error instanceof Error ? error.message.slice(0, 360) : "unknown"));
     }
@@ -481,7 +531,7 @@ async function loadBusinessContext(db: Db, workspaceId: string, voice = false, w
     fallbackRoomId: roomId,
   });
 }
-async function answerCustomer(db: Db, workspaceId: string, message: string, voice = false, websiteConnectionId?: string, roomId?: number, websiteInfo?: AnyRecord): Promise<{ answer: string; recommendations: AnyRecord[] }> {
+async function answerCustomer(db: Db, workspaceId: string, message: string, voice = false, websiteConnectionId?: string, roomId?: number, websiteInfo?: AnyRecord): Promise<{ answer: string; recommendations: AnyRecord[]; usage: WidgetTokenUsage }> {
   const productQuestion = !voice && isWebsiteProductIntent(message);
   const mediaQuestion = !voice && isWebsiteMediaIntent(message);
   const liveSearchPromise = shouldSearchWeb(message) ? searchLiveWeb(message, voice) : Promise.resolve(null);
@@ -521,8 +571,8 @@ async function answerCustomer(db: Db, workspaceId: string, message: string, voic
       ...(recommendations.length ? [] : ["No verified image-backed media entries were found in the current website content index. Suggest browsing the site's gallery or media pages. Do not invent titles, posters or images."])
     ] : []),
   ].join("\n");
-  const answer = await generateText(system, message, undefined, undefined, voice);
-  return { answer: normalizeAssistantText(answer) || answer.trim(), recommendations };
+  const generated = await generateText(system, message, undefined, undefined, voice);
+  return { answer: normalizeAssistantText(generated.answer) || generated.answer.trim(), recommendations, usage: generated.usage };
 }
 
 function sanitizeWidgetTheme(value: unknown): AnyRecord | null {
@@ -1374,9 +1424,9 @@ async function extractBusinessData(inputText: string, sourceName: string, scanSi
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const prompt = attempt === 0 ? basePrompt :
       basePrompt + "\n\nRETRY: Return only one complete JSON object matching the same schema. The previous output failed parsing or validation. Do not truncate, add prose, or use Markdown.";
-    const answer = await generateText(system, prompt, WEBSITE_EXTRACTION_OUTPUT, scanSignal);
+    const generated = await generateText(system, prompt, WEBSITE_EXTRACTION_OUTPUT, scanSignal);
     try {
-      const parsed = parseJsonObject(answer);
+      const parsed = parseJsonObject(generated.answer);
       const checked = WEBSITE_EXTRACTION_SCHEMA.safeParse(parsed);
       if (!checked.success) {
         const issues = checked.error.issues.slice(0, 8).map((issue) => issue.path.join(".") + ": " + issue.message).join("; ");
@@ -2278,10 +2328,12 @@ Deno.serve(async (request: Request) => {
       }
       let answer = "";
       let recommendations: AnyRecord[] = [];
+      let tokenUsage: WidgetTokenUsage | null = null;
       try {
         const generated = await answerCustomer(db, site.workspace_id, message, input.voice === true, String(site.id), Number(site.core_room_id) || undefined, site);
         answer = generated.answer;
         recommendations = generated.recommendations;
+        tokenUsage = generated.usage;
       } catch { answer = "I cannot access that business information right now. You can ask to speak with a member of the team."; }
       const aiMessage = await db.from("messages").insert({
         conversation_id: conversation.id,
@@ -2290,6 +2342,22 @@ Deno.serve(async (request: Request) => {
         is_voice: voice,
       }).select("id").single();
       if (aiMessage.error) throw new Error("Could not save the Misma reply.");
+      if (tokenUsage) {
+        const usageSaved = await db.from("website_widget_usage_events").insert({
+          workspace_id: site.workspace_id,
+          website_connection_id: site.id,
+          website_name: safeString(site.name, 120) || safeString(site.domain, 180),
+          website_domain: safeString(site.domain, 180),
+          conversation_id: conversation.id,
+          input_tokens: tokenUsage.inputTokens,
+          output_tokens: tokenUsage.outputTokens,
+          total_tokens: tokenUsage.totalTokens,
+          usage_status: tokenUsage.usageStatus,
+        });
+        if (usageSaved.error) {
+          console.warn("[misma-widget] Website token usage could not be recorded:", usageSaved.error.code || "unknown");
+        }
+      }
       if (site.core_room_id && userMessage.data?.id && aiMessage.data?.id) {
         try {
           const observed = await db.from("core_01_experiences").insert({
