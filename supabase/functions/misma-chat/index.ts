@@ -1040,14 +1040,27 @@ Deno.serve(async (request) => {
 
   try {
     const accessToken = authorization.replace(/^Bearer\s+/i, "");
-    const db = createClient(projectUrl, publishableKey, {
+    const authDb = createClient(projectUrl, publishableKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { headers: { Authorization: authorization } },
     });
-    const { data: userData, error: userError } = await db.auth.getUser(accessToken);
+    const { data: userData, error: userError } = await authDb.auth.getUser(accessToken);
     if (userError || !userData.user) {
       return jsonResponse(401, { error: "Your session expired. Please sign in again." });
     }
+
+    // PGRST303 can reject otherwise valid user JWTs on older PostgREST builds.
+    // Authenticate with Supabase Auth, then resolve membership with the
+    // server-only service role. Every subsequent query remains scoped to the
+    // verified workspace or to a conversation first verified in that workspace.
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    if (!serviceRoleKey) {
+      console.error("[misma-chat] Workspace fallback is missing its server configuration.");
+      return jsonResponse(500, { error: "Misma AI is not configured for workspace access." });
+    }
+    const db = createClient(projectUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
 
     // Resolve the workspace explicitly when the user belongs to more than one.
     // Never silently choose an arbitrary membership.
@@ -1074,6 +1087,20 @@ Deno.serve(async (request) => {
         error: "You belong to multiple workspaces. Select a workspace and send its workspaceId with the chat request.",
         code: "WORKSPACE_SELECTION_REQUIRED",
       });
+    }
+
+    const { data: supportAccess, error: supportAccessError } = await db
+      .from("workspace_staff_access")
+      .select("user_id")
+      .eq("workspace_id", workspaceId)
+      .eq("user_id", userData.user.id)
+      .maybeSingle();
+    if (supportAccessError) {
+      console.error("[misma-chat] Could not verify support access.", supportAccessError.code);
+      return jsonResponse(500, { error: "Could not verify workspace permissions." });
+    }
+    if (supportAccess) {
+      return jsonResponse(403, { error: "Customer-support accounts cannot access private workspace chats." });
     }
 
     if (action === "core01-feedback") {

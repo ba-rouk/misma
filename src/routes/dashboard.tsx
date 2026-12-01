@@ -11,7 +11,6 @@ import {
 import {
   getMismaData,
   getWorkspaceAssets,
-  getVisitorNotifications,
   getWorkspaceLiveUpdates,
   getConversationMessages,
   getConversationActivity,
@@ -2825,13 +2824,10 @@ function Dashboard() {
 
   const refreshVisitorNotifications = () => {
     if (!token) return;
-    Promise.all([
-      getVisitorNotifications({ data: { token } }),
-      getWorkspaceLiveUpdates({ data: { token } }),
-    ])
-      .then(([visitorData, liveData]) => {
-        setUnreadVisitorMessages(visitorData.unreadVisitorMessages ?? []);
-        setUnreadVisitorCount(visitorData.unreadVisitorCount ?? 0);
+    getWorkspaceLiveUpdates({ data: { token } })
+      .then((liveData) => {
+        setUnreadVisitorMessages(liveData.unreadVisitorMessages ?? []);
+        setUnreadVisitorCount(liveData.unreadVisitorCount ?? 0);
         setConnectedWebsites(liveData.websites ?? []);
         setHumanHandoffs(liveData.handoffs ?? []);
         setAllNotifications(liveData.notifications ?? []);
@@ -3587,7 +3583,7 @@ function Dashboard() {
             });
             return {
               conversation: record.conversation,
-              messages: record.messages.map((message) => ({
+              messages: record.messages.map((message: any) => ({
                 id: message.id,
                 role: message.role,
                 text: message.text,
@@ -5156,7 +5152,7 @@ function Dashboard() {
           if (additions.length) {
             setMessages((current) => {
               const existingIds = new Set(current.map((message) => String(message.id)));
-              const fresh = additions.filter((message) => !existingIds.has(String(message.id)));
+              const fresh = additions.filter((message: any) => !existingIds.has(String(message.id)));
               return fresh.length ? [...current, ...fresh] : current;
             });
             const latest = additions[additions.length - 1];
@@ -5170,7 +5166,7 @@ function Dashboard() {
                   }
                 : conversation
             ));
-            const newCustomerMessages = additions.filter((message) => message.role === "customer");
+            const newCustomerMessages = additions.filter((message: any) => message.role === "customer");
             if (newCustomerMessages.length) {
               setUnreadVisitorMessages((current) =>
                 current.filter((item) => item.conversationId !== currentConversationId)
