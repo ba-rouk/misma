@@ -34,14 +34,7 @@ export async function ensureWorkspace(
   const { data: membership, error: membershipError } = await membershipQuery
     .limit(1)
     .maybeSingle();
-  if (membershipError) {
-    const message = String(membershipError.message || "Workspace membership could not be read.");
-    const errorCode = String(membershipError.code || "");
-    if (errorCode === "PGRST303" || /JWT issued at future/i.test(message)) {
-      throw new Error("Could not load your workspace right now. Please try again later.");
-    }
-    throw new Error(`Could not load your workspace: ${message}`);
-  }
+  if (membershipError) throw new Error(`Could not load your workspace: ${membershipError.message}`);
 
   if (membership) {
     const { data: supportAccess, error: supportError } = await db
