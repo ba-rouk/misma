@@ -24,7 +24,8 @@ test("website widget token usage storage is private and summaries enforce worksp
   assert.match(migration, /revoke all on table public\.website_widget_usage_events from public, anon, authenticated/);
   assert.match(migration, /grant insert on table public\.website_widget_usage_events to service_role/);
   assert.match(migration, /get_website_widget_usage_summary/);
-  assert.match(migration, /member\.workspace_id = p_workspace_id/);
+  assert.match(migration, /security invoker/);
+  assert.match(migration, /member\.workspace_id = website_widget_usage_events\.workspace_id/);
   assert.match(migration, /member\.user_id = \(select auth\.uid\(\)\)/);
   assert.match(migration, /grant execute on function public\.get_website_widget_usage_summary\(uuid, integer\) to authenticated/);
   assert.match(migration, /usage_status in \('reported','partial','unavailable'\)/);
