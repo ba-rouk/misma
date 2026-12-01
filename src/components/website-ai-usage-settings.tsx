@@ -104,9 +104,11 @@ function formatDay(value: string): string {
 export function WebsiteAIUsageSettings({
   workspaceId,
   active,
+  connectedWebsites,
 }: {
   workspaceId: string;
   active: boolean;
+  connectedWebsites: Array<{ id: string; name?: string | null; domain?: string | null }>;
 }) {
   const [periodDays, setPeriodDays] = useState(30);
   const [summary, setSummary] = useState<UsageSummary | null>(null);
@@ -128,7 +130,25 @@ export function WebsiteAIUsageSettings({
         if (!current) return;
         if (queryError) throw new Error(queryError.message || "Could not load website usage.");
         if (!data) throw new Error("The usage summary was empty.");
-        setSummary(parseUsageSummary(data));
+        const parsed = parseUsageSummary(data);
+        const usageByWebsite = new Map(parsed.websites.map((site) => [site.id, site]));
+        const connected = connectedWebsites.map((website): UsageWebsite => usageByWebsite.get(String(website.id)) || ({
+          id: String(website.id),
+          name: website.name || website.domain || "Connected website",
+          domain: website.domain || "",
+          requests: 0,
+          input_tokens: 0,
+          output_tokens: 0,
+          total_tokens: 0,
+          unreported_requests: 0,
+          last_used_at: null,
+        }));
+        const activeIds = new Set(connected.map((website) => website.id));
+        const removed = parsed.websites.filter((website) => !activeIds.has(website.id));
+        setSummary({
+          ...parsed,
+          websites: [...connected, ...removed].sort((left, right) => right.total_tokens - left.total_tokens),
+        });
       })
       .catch((cause: unknown) => {
         if (!current) return;
@@ -138,7 +158,7 @@ export function WebsiteAIUsageSettings({
         if (current) setLoading(false);
       });
     return () => { current = false; };
-  }, [active, workspaceId, periodDays, refreshVersion]);
+  }, [active, workspaceId, periodDays, refreshVersion, connectedWebsites]);
 
   const maxWebsiteTokens = useMemo(
     () => Math.max(1, ...(summary?.websites.map((site) => site.total_tokens) || [])),
