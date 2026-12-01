@@ -78,18 +78,10 @@ export const getWorkspaceLiveUpdates = createServerFn({ method: "POST" })
 
 export const markHumanRequestNotificationRead = createServerFn({ method: "POST" })
   .validator(z.object({ token: auth, notificationId: z.number().int().positive() }))
-  .handler(async ({ data }) => {
-    const { db, workspaceId } = await ensureWorkspace(data.token, undefined, true);
-    const { data: notification, error } = await db.from("workspace_notifications")
-      .update({ is_read: true })
-      .eq("id", data.notificationId)
-      .eq("workspace_id", workspaceId)
-      .eq("notification_type", "human_request")
-      .select("id")
-      .single();
-    const saved = check(notification, error);
-    return { ok: true, notificationId: Number(saved.id) };
-  });
+  .handler(async ({ data }) => invokeWorkspaceAdmin<any>(data.token, {
+    action: "mark-human-request-read",
+    notificationId: data.notificationId,
+  }));
 
 
 
@@ -169,23 +161,10 @@ export const getVisitorNotifications = createServerFn({ method: "POST" })
 
 export const markVisitorMessagesRead = createServerFn({ method: "POST" })
   .validator(z.object({ token: auth, conversationId: z.number().int().positive() }))
-  .handler(async ({ data }) => {
-    const { db, workspaceId } = await ensureWorkspace(data.token);
-    const { data: conversation, error: conversationError } = await db.from("conversations")
-      .select("id")
-      .eq("id", data.conversationId)
-      .eq("workspace_id", workspaceId)
-      .maybeSingle();
-    if (conversationError || !conversation) throw new Error("Conversation not found.");
-    const { data: markedMessages, error } = await db.from("messages")
-      .update({ read_at: new Date().toISOString() })
-      .eq("conversation_id", data.conversationId)
-      .eq("role", "customer")
-      .is("read_at", null)
-      .select("id");
-    if (error) throw new Error("Could not mark visitor messages as read.");
-    return { ok: true, markedCount: markedMessages?.length ?? 0 };
-  });
+  .handler(async ({ data }) => invokeWorkspaceAdmin<any>(data.token, {
+    action: "mark-visitor-messages-read",
+    conversationId: data.conversationId,
+  }));
 
 export const addKnowledge = createServerFn({ method: "POST" })
   .validator(z.object({
