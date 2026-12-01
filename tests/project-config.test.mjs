@@ -1109,7 +1109,7 @@ test("website scanning requests structured JSON, validates extraction and retrie
   assert.match(edge, /response_format:[\s\S]*json_schema/);
   assert.match(edge, /WEBSITE_EXTRACTION_SCHEMA\.safeParse/);
   assert.match(edge, /for \(let attempt = 0; attempt < 2; attempt \+= 1\)/);
-  assert.match(edge, /rawPreview: generated\.answer\.slice\(0, 1600\)/);
+  assert.match(edge, /rawPreview: generated\.slice\(0, 1600\)/);
   assert.match(edge, /AbortSignal\.timeout\(100_000\)/);
   assert.match(dashboard, /window\.setTimeout\(\(\) => controller\.abort\(\), 390_000\)/);
   assert.match(dashboard, /websiteScanFeedback\[site\.id\]/);
@@ -1560,7 +1560,7 @@ test("website chat widget uses live news search and clean plain-text business re
   assert.match(widget, /LIVE SEARCH RESULTS:/);
   assert.match(widget, /PLAIN-TEXT OUTPUT:/);
   assert.match(widget, /function normalizeAssistantText\(/);
-  assert.match(widget, /return \\{ answer: normalizeAssistantText\\(generated\\.answer\\) \\|\\| generated\\.answer\\.trim\\(\\), recommendations, usage: generated\\.usage \\}/);
+  assert.match(widget, /return \{ answer: normalizeAssistantText\(generated\) \|\| generated\.trim\(\), recommendations \}/);
   assert.match(widget, /Promise\.all\(\[/);
 });
 
@@ -1952,15 +1952,20 @@ test("Misma Appearance controls persist color mode, contrast, colors, typography
 });
 
 
-test("workspace bootstrap explains Supabase PGRST303 as an infrastructure upgrade, not missing workspace data", async () => {
+test("workspace bootstrap defers infrastructure guidance for transient JWT validation failures", async () => {
   const context = await read("../src/lib/api/workspace-context.server.ts");
-  assert.match(context, /PGRST303/);
-  assert.match(context, /JWT issued at future/i);
-  assert.match(context, /PostgREST infrastructure clock-validation issue/);
-  assert.ok(context.includes("PostgREST 14.18 or newer"));
-  assert.match(context, /Project Settings > Infrastructure > Project upgrades/);
-  assert.match(context, /not a missing or deleted workspace/);
-  assert.match(context, /connected websites remain intact/);
+  assert.match(context, /Could not load your workspace right now\. Please try again later\./);
+  assert.doesNotMatch(context, /PostgREST 14\.18|Project upgrades|contact Supabase Support/);
+});
+
+test("website widget token usage is disabled without touching website connections", async () => {
+  const widget = await read("../supabase/functions/misma-widget/index.ts");
+  const migration = await read("../supabase/migrations/20261201110000_remove_website_widget_token_usage.sql");
+  assert.doesNotMatch(widget, /WidgetTokenUsage|readWidgetTokenUsage|website_widget_usage_events|tokenUsage/);
+  assert.match(widget, /async function generateText[\s\S]*Promise<string>/);
+  assert.match(migration, /drop function if exists public\.get_website_widget_usage_summary/i);
+  assert.match(migration, /drop table if exists public\.website_widget_usage_events/i);
+  assert.doesNotMatch(migration, /website_connections|workspace_members/);
 });
 
 test("dashboard composer is slightly shorter while retaining full-size action controls", async () => {
