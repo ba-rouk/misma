@@ -125,7 +125,7 @@ export function LandingChatWidget() {
           phone,
           reason,
           source: "Misma landing page Ask Misma",
-          website: window.location.href,
+          website: window.location.origin + window.location.pathname,
         }),
       });
       const result = await response.json() as { sent?: boolean; error?: string };
