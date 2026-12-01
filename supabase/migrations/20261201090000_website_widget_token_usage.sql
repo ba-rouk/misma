@@ -144,7 +144,7 @@ begin
         'input_tokens', coalesce(sum(event.input_tokens), 0)::bigint,
         'output_tokens', coalesce(sum(event.output_tokens), 0)::bigint,
         'total_tokens', coalesce(sum(event.total_tokens), 0)::bigint,
-        'unreported_requests', count(*) filter (where event.usage_status <> 'reported')::bigint
+        'unreported_requests', (count(*) filter (where event.usage_status <> 'reported'))::bigint
       )
       from selected_events as event
     ),
