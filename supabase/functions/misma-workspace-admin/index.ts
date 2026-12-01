@@ -576,7 +576,7 @@ Deno.serve(async (request: Request) => {
     const action = typeof body.action === "string" ? body.action : "";
     const workspaceIdInput = typeof body.workspaceId === "string" ? body.workspaceId : "";
 
-    if (["dashboard-bootstrap", "workspace-live-updates", "conversation-messages", "conversation-activity", "create-conversation", "workspace-assets"].includes(action)) {
+    if (["dashboard-bootstrap", "workspace-live-updates", "conversation-messages", "conversation-activity", "create-conversation", "workspace-assets", "mark-human-request-read", "mark-visitor-messages-read"].includes(action)) {
       const resolved = await resolveWorkspace(adminDb, user.id, workspaceIdInput || undefined);
       const { workspaceId, isSupport, staffTitle } = resolved;
       if (action === "dashboard-bootstrap") {
@@ -591,6 +591,30 @@ Deno.serve(async (request: Request) => {
         if (isSupport) return json({ error: "Customer-support accounts cannot access the private media library." }, 403, origin);
         const data = await loadWorkspaceAssets(adminDb, workspaceId);
         return json({ ok: true, data, workspaceId }, 200, origin);
+      }
+      if (action === "mark-human-request-read") {
+        const notificationId = Number(body.notificationId);
+        if (!Number.isSafeInteger(notificationId) || notificationId < 1) return json({ error: "Choose a valid notification." }, 400, origin);
+        const { data: notification, error } = await adminDb.from("workspace_notifications")
+          .update({ is_read: true })
+          .eq("id", notificationId).eq("workspace_id", workspaceId)
+          .eq("notification_type", "human_request").select("id").maybeSingle();
+        if (error || !notification) return json({ error: "Notification not found." }, 404, origin);
+        return json({ ok: true, data: { ok: true, notificationId: Number(notification.id) }, workspaceId }, 200, origin);
+      }
+      if (action === "mark-visitor-messages-read") {
+        if (isSupport) return json({ error: "Customer-support accounts cannot access visitor conversations." }, 403, origin);
+        const conversationId = Number(body.conversationId);
+        if (!Number.isSafeInteger(conversationId) || conversationId < 1) return json({ error: "Choose a valid conversation." }, 400, origin);
+        const { data: conversation, error: conversationError } = await adminDb.from("conversations")
+          .select("id").eq("id", conversationId).eq("workspace_id", workspaceId).maybeSingle();
+        if (conversationError || !conversation) return json({ error: "Conversation not found." }, 404, origin);
+        const { data: markedMessages, error } = await adminDb.from("messages")
+          .update({ read_at: new Date().toISOString() })
+          .eq("conversation_id", conversationId).eq("role", "customer")
+          .eq("is_voice", false).is("read_at", null).select("id");
+        if (error) return json({ error: "Could not mark visitor messages as read." }, 500, origin);
+        return json({ ok: true, data: { ok: true, markedCount: markedMessages?.length ?? 0 }, workspaceId }, 200, origin);
       }
       if (action === "conversation-messages") {
         if (isSupport) return json({ error: "Customer-support accounts cannot access private conversations." }, 403, origin);
