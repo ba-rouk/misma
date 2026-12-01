@@ -1068,12 +1068,34 @@ Deno.serve(async (request) => {
       .from("workspace_members")
       .select("workspace_id")
       .eq("user_id", userData.user.id);
-    if (membershipError || !memberships?.length) {
-      console.error("[misma-chat] Could not resolve the signed-in workspace.", membershipError?.code);
-      return jsonResponse(403, { error: "Could not load your Misma workspace." });
+    if (membershipError) {
+      console.error("[misma-chat] Workspace membership lookup failed.", membershipError.code || "unknown", membershipError.message || "");
+      if (membershipError.code === "PGRST303" || /JWT issued at future/i.test(membershipError.message || "")) {
+        return jsonResponse(503, {
+          error: "Supabase temporarily rejected the workspace database request (PGRST303). Your existing Misma workspace and its data are safe; no new workspace was created. The Supabase PostgREST service needs an infrastructure upgrade to version 14.18 or newer.",
+          code: "SUPABASE_POSTGREST_CLOCK_SKEW",
+        });
+      }
+      return jsonResponse(503, { error: "Misma could not verify this account's workspace access. Please try again." });
     }
 
-    const memberWorkspaceIds = [...new Set(memberships.map((item) => item.workspace_id as string))];
+    let workspaceMemberships: Array<{ workspace_id: string }> = (memberships ?? [])
+      .map((item: any) => ({ workspace_id: String(item.workspace_id) }));
+    if (!workspaceMemberships.length) {
+      const { data: recoveredWorkspaceId, error: recoveryError } = await db.rpc(
+        "ensure_misma_workspace_for_user",
+        { target_user_id: userData.user.id },
+      );
+      if (recoveryError || typeof recoveredWorkspaceId !== "string") {
+        console.error("[misma-chat] Automatic workspace recovery failed.", recoveryError?.code || "unknown", recoveryError?.message || "");
+        return jsonResponse(503, {
+          error: "Misma could not automatically restore this account's workspace access. Your existing workspace data has not been deleted.",
+        });
+      }
+      workspaceMemberships = [{ workspace_id: recoveredWorkspaceId }];
+    }
+
+    const memberWorkspaceIds = [...new Set(workspaceMemberships.map((item) => item.workspace_id))];
     let workspaceId: string;
     if (requestedWorkspaceId !== null) {
       if (!memberWorkspaceIds.includes(requestedWorkspaceId)) {
