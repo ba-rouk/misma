@@ -13,7 +13,13 @@ test("website widget captures actual token usage from successful AI responses", 
   assert.match(widget, /usage\.tokens/);
   assert.match(widget, /readWidgetTokenUsage\(result, provider\.kind\)/);
   assert.match(widget, /website_widget_usage_events/);
-  assert.match(widget, /website_id: site\.id/);
+  const usageWriteStart = widget.indexOf("if (tokenUsage) {");
+  const usageWriteEnd = widget.indexOf("if (site.core_room_id", usageWriteStart);
+  assert.notEqual(usageWriteStart, -1);
+  assert.notEqual(usageWriteEnd, -1);
+  const usageWrite = widget.slice(usageWriteStart, usageWriteEnd);
+  assert.match(usageWrite, /^\s*website_id:\s*site\.id,$/m);
+  assert.doesNotMatch(usageWrite, /website_connection_id/);
   assert.match(widget, /conversation_id: conversation\.id/);
   assert.match(widget, /usage_status: tokenUsage\.usageStatus/);
 });
