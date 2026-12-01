@@ -10846,3 +10846,25 @@ html[data-misma-reduce-motion="true"] *::after {
 .aichat[data-misma-color-mode="light"] .aichat-password-input-wrap > .misma-password-visibility-toggle:hover {
   color: #172235;
 }
+
+
+.misma-integrations-secret-input {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.misma-integrations-secret-input > .misma-integrations-secret-toggle {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  transform: translateY(-50%);
+  color: #64748b;
+}
+.misma-integrations-secret-input > .misma-integrations-secret-toggle:hover {
+  color: #17202c;
+  background: rgba(100,116,139,.1);
+}
