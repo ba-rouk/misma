@@ -2,9 +2,22 @@ import { createServerFn } from "@tanstack/react-start";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { ensureWebsiteWorkspace, ensureWorkspace } from "./workspace-context.server";
-import { getSupabaseConfig } from "../supabase";
 
-
+type WorkspaceAsset = {
+  id: string;
+  messageId: number;
+  conversationId: number;
+  role: string;
+  text: string;
+  created_at: string;
+  kind: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  path: string;
+  url: string;
+  libraryFileId?: string;
+};
 
 const auth = z.string().min(20);
 function check<T>(data: T | null, error: { message: string } | null): T {
@@ -29,34 +42,137 @@ async function recordAudit(
   if (error) throw new Error(`Could not record workspace activity: ${error.message}`);
 }
 
-
-async function invokeWorkspaceAdmin<T>(token: string, body: Record<string, unknown>): Promise<T> {
-  const config = getSupabaseConfig();
-  if (!config) throw new Error("Misma workspace services are not configured.");
-  const response = await fetch(config.url.replace(/\/$/, "") + "/functions/v1/misma-workspace-admin", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      apikey: config.publishableKey,
-      Authorization: "Bearer " + token,
-      Origin: "https://misma.onrender.com",
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(45_000),
-  });
-  const payload = await response.json().catch(() => null) as Record<string, any> | null;
-  if (!response.ok || payload?.ok !== true) {
-    throw new Error(String(payload?.error || "Could not load your workspace. Please try again."));
-  }
-  return payload.data as T;
-}
-
 export const getMismaData = createServerFn({ method: "POST" })
   .validator(z.object({ token: auth, workspaceId: z.string().uuid().optional() }))
-  .handler(async ({ data }) => invokeWorkspaceAdmin<any>(data.token, {
-    action: "dashboard-bootstrap",
-    ...(data.workspaceId ? { workspaceId: data.workspaceId } : {}),
-  }));
+  .handler(async ({ data }) => {
+    const { db, workspaceId, isSupport, staffTitle } = await ensureWorkspace(data.token, data.workspaceId, true);
+    if (isSupport) {
+      const [workspaceResult, customersResult, handoffsResult, notificationsResult] = await Promise.all([
+        db.from("workspaces").select("id,name").eq("id", workspaceId).single(),
+        db.from("contacts").select("id,name,email,phone,source,orders_count,lifetime_value_rwf,last_interaction").eq("workspace_id", workspaceId).order("last_interaction", { ascending: false }),
+        db.from("human_requests").select("id,conversation_id,contact_id,visitor_name,visitor_email,visitor_phone,reason,status,created_at,handled_at,contacts(name,email,phone)").eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
+        db.from("workspace_notifications").select("id,notification_type,title,body,conversation_id,contact_id,human_request_id,website_connection_id,is_read,created_at").eq("workspace_id", workspaceId).eq("notification_type", "human_request").order("created_at", { ascending: false }).limit(200),
+      ]);
+      return {
+        workspace: check(workspaceResult.data, workspaceResult.error),
+        conversations: [],
+        orders: [],
+        knowledge: [],
+        pendingKnowledge: [],
+        customers: check(customersResult.data, customersResult.error),
+        assets: [],
+        unreadVisitorMessages: [],
+        unreadVisitorCount: 0,
+        websites: [],
+        handoffs: check(handoffsResult.data, handoffsResult.error),
+        notifications: check(notificationsResult.data, notificationsResult.error),
+        products: [],
+        channelConnections: [],
+        accessMode: "support",
+        staffTitle,
+      };
+    }
+    const [workspaceResult, conversationsResult, ordersResult, knowledgeResult, pendingKnowledgeResult, customersResult, websitesResult, handoffsResult, notificationsResult, productsResult, channelConnectionsResult] =
+      await Promise.all([
+        db.from("workspaces").select("id,name,location,description,opening_hours,primary_language").eq("id", workspaceId).single(),
+        db.from("conversations").select("id,channel,latest_text,status,updated_at,group_name,contact_id,website_connection_id,incognito").eq("workspace_id", workspaceId).order("updated_at", { ascending: false }).limit(200),
+        db.from("orders").select("id,item,total_rwf,status,created_at,contacts(name)").eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
+        db.from("knowledge_entries").select("id,question,answer,source_type,source_ref,website_connection_id,room_id").eq("workspace_id", workspaceId).eq("approved", true).order("id", { ascending: false }),
+        db.from("knowledge_entries").select("id,question,answer,source_type,source_ref,website_connection_id,room_id,created_at").eq("workspace_id", workspaceId).eq("approved", false).order("id", { ascending: false }),
+        db.from("contacts").select("id,name,email,phone,source,orders_count,lifetime_value_rwf,last_interaction").eq("workspace_id", workspaceId).order("last_interaction", { ascending: false }),
+        db.from("website_connections").select("id,name,website_url,domain,public_key,widget_public_key,core_room_id,theme,theme_schema_version,theme_updated_at,theme_suggestions,detected_platform,instagram_url,whatsapp_country_code,whatsapp_number,whatsapp_message,gmail_address,widget_deleted_at,status,last_seen_at,last_scanned_at,created_at").eq("workspace_id", workspaceId).is("widget_deleted_at", null).order("created_at", { ascending: false }),
+        db.from("human_requests").select("id,conversation_id,contact_id,visitor_name,visitor_email,visitor_phone,reason,status,created_at,handled_at,conversations(channel,latest_text,updated_at),contacts(name,email,phone)").eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
+        db.from("workspace_notifications").select("id,notification_type,title,body,conversation_id,contact_id,human_request_id,website_connection_id,is_read,created_at").eq("workspace_id", workspaceId).eq("notification_type", "human_request").order("created_at", { ascending: false }).limit(200),
+        db.from("products_services").select("id,item_type,name,description,price_text,active,created_from,created_at").eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
+        db.from("channel_connections").select("id,channel,provider,display_name,external_id,phone_number,status,created_at").eq("workspace_id", workspaceId),
+      ]);
+    const workspace = check(workspaceResult.data, workspaceResult.error);
+    const rawConversations = check(conversationsResult.data, conversationsResult.error);
+    const websites = check(websitesResult.data, websitesResult.error);
+    const handoffs = check(handoffsResult.data, handoffsResult.error);
+    const notifications = check(notificationsResult.data, notificationsResult.error);
+    const products = check(productsResult.data, productsResult.error);
+    const channelConnections = check(channelConnectionsResult.data, channelConnectionsResult.error);
+    const visitorConversationIds = rawConversations
+      .filter((conversation: any) => String(conversation.channel || "").trim().toLowerCase() !== "dashboard")
+      .map((conversation: any) => Number(conversation.id));
+
+    const cleanConversationTitle = (value: unknown): string => {
+      const cleaned = String(value ?? "")
+        .replace(/^(?:(?:customer|visitor|user|human|contact|lead)\s*(?::|#|-)\s*)+/i, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!cleaned || /^(?:customer|visitor|user|human|contact|lead)(?:\s*[:#-].*)?$/i.test(cleaned)) return "";
+      if (/^(?:customer|visitor|user|human)[-_ ]+[0-9a-f-]{6,}$/i.test(cleaned)) return "";
+      return cleaned.slice(0, 72);
+    };
+
+    // Use the conversation's latest preview for labels instead of scanning up to
+    // 10,000 historical messages just to rebuild titles during every dashboard load.
+    const conversations = rawConversations.map((conversation: any) => ({
+      id: conversation.id,
+      channel: conversation.channel,
+      text: conversation.latest_text,
+      status: conversation.status,
+      updated_at: conversation.updated_at,
+      name: cleanConversationTitle(conversation.latest_text) || "New chat",
+      group_name: conversation.group_name || null,
+    }));
+
+    let unreadVisitorCount = 0;
+    let unreadVisitorMessages: Array<{
+      id: number;
+      conversationId: number;
+      text: string;
+      created_at: string;
+      channel: string;
+      conversationTitle: string;
+    }> = [];
+
+    if (visitorConversationIds.length) {
+      // One count+rows query replaces separate count, message, and title scans.
+      const { data: unreadRows, count, error } = await db.from("messages")
+        .select("id,conversation_id,text,created_at", { count: "exact" })
+        .in("conversation_id", visitorConversationIds)
+        .eq("role", "customer")
+        .eq("is_voice", false)
+        .is("read_at", null)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (error) throw new Error("Could not load unread visitor messages.");
+
+      unreadVisitorCount = count ?? 0;
+      const conversationById = new Map<number, any>(
+        rawConversations.map((conversation: any) => [Number(conversation.id), conversation] as const),
+      );
+      unreadVisitorMessages = (unreadRows ?? []).map((message: any) => {
+        const conversationId = Number(message.conversation_id);
+        const conversation = conversationById.get(conversationId);
+        return {
+          id: Number(message.id),
+          conversationId,
+          text: String(message.text || ""),
+          created_at: String(message.created_at || ""),
+          channel: String(conversation?.channel || "Website"),
+          conversationTitle: cleanConversationTitle(conversation?.latest_text) || "Website visitor",
+        };
+      });
+    }
+
+    const orders = check(ordersResult.data, ordersResult.error).map((o: any) => ({
+      id: String(o.id), item: o.item, total_rwf: o.total_rwf, status: o.status,
+      customer: Array.isArray(o.contacts) ? o.contacts[0]?.name || "Customer" : o.contacts?.name || "Customer",
+    }));
+    const knowledge = check(knowledgeResult.data, knowledgeResult.error);
+    const pendingKnowledge = check(pendingKnowledgeResult.data, pendingKnowledgeResult.error);
+    const customers = check(customersResult.data, customersResult.error);
+    return {
+      workspace, conversations, orders, knowledge, pendingKnowledge, customers, assets: [],
+      unreadVisitorMessages, unreadVisitorCount, websites, handoffs, notifications, products, channelConnections,
+      accessMode: "owner" as const,
+      staffTitle: null,
+    };
+  });
 
 /**
  * Load signed media URLs only when the Images or Library view is opened.
@@ -65,23 +181,178 @@ export const getMismaData = createServerFn({ method: "POST" })
  */
 export const getWorkspaceAssets = createServerFn({ method: "POST" })
   .validator(z.object({ token: auth }))
-  .handler(async ({ data }) => invokeWorkspaceAdmin<any>(data.token, {
-    action: "workspace-assets",
-  }));
+  .handler(async ({ data }) => {
+    const { db, workspaceId } = await ensureWorkspace(data.token);
+    const [conversationsResult, libraryFilesResult] = await Promise.all([
+      db.from("conversations").select("id")
+        .eq("workspace_id", workspaceId)
+        .order("updated_at", { ascending: false })
+        .limit(200),
+      db.from("workspace_library_files")
+        .select("id,storage_path,file_name,mime_type,file_size,created_at")
+        .eq("workspace_id", workspaceId)
+        .order("created_at", { ascending: false })
+        .limit(200),
+    ]);
+    const conversations = check(conversationsResult.data, conversationsResult.error);
+    const libraryFiles = check(libraryFilesResult.data, libraryFilesResult.error);
+    const conversationIds = conversations.map((conversation: any) => conversation.id);
+
+    const assetRowsResult = conversationIds.length
+      ? await db.from("messages")
+        .select("id,conversation_id,role,text,created_at,attachments")
+        .in("conversation_id", conversationIds)
+        .order("id", { ascending: false })
+        .limit(250)
+      : { data: [] as any[], error: null };
+    if (assetRowsResult.error) throw new Error("Could not load your workspace media library.");
+
+    const assetJobs: Array<Promise<WorkspaceAsset | null>> = [];
+    for (const row of assetRowsResult.data ?? []) {
+      const attachments: unknown[] = Array.isArray(row.attachments) ? row.attachments : [];
+      attachments.forEach((rawAttachment, index) => {
+        if (!rawAttachment || typeof rawAttachment !== "object" || Array.isArray(rawAttachment)) return;
+        const item = rawAttachment as Record<string, unknown>;
+        const kind = typeof item.kind === "string" ? item.kind : "file";
+        if (kind === "video-frame" || kind === "video-job") return;
+        const path = typeof item.path === "string" && item.path.startsWith(`${workspaceId}/`)
+          ? item.path
+          : "";
+        const originalUrl = typeof item.url === "string" && /^https:\/\//i.test(item.url)
+          ? item.url
+          : "";
+        if (!path && !originalUrl) return;
+
+        assetJobs.push((async () => {
+          let url = originalUrl;
+          if (path) {
+            const { data: signed } = await db.storage.from("misma-media").createSignedUrl(path, 3600);
+            if (signed?.signedUrl) url = signed.signedUrl;
+          }
+          if (!url) return null;
+          return {
+            id: String(row.id) + "-" + index,
+            messageId: Number(row.id),
+            conversationId: Number(row.conversation_id),
+            role: typeof row.role === "string" ? row.role : "",
+            text: typeof row.text === "string" ? row.text : "",
+            created_at: typeof row.created_at === "string" ? row.created_at : "",
+            kind,
+            name: typeof item.name === "string" ? item.name : "Workspace file",
+            mimeType: typeof item.mimeType === "string" ? item.mimeType : "",
+            size: typeof item.size === "number" && Number.isFinite(item.size) ? item.size : 0,
+            path,
+            url,
+          };
+        })());
+      });
+    }
+
+    const [conversationAssets, libraryAssets] = await Promise.all([
+      (async () => {
+        const signedAssets: WorkspaceAsset[] = [];
+        for (let index = 0; index < assetJobs.length; index += 30) {
+          const batch = await Promise.all(assetJobs.slice(index, index + 30));
+          signedAssets.push(...batch.filter((asset): asset is WorkspaceAsset => asset !== null));
+        }
+        return signedAssets;
+      })(),
+      Promise.all(libraryFiles.map(async (row: any): Promise<WorkspaceAsset | null> => {
+        const { data: signed, error } = await db.storage.from("misma-media").createSignedUrl(row.storage_path, 3600);
+        if (error || !signed?.signedUrl) return null;
+        const mimeType = String(row.mime_type || "application/octet-stream");
+        const kind = mimeType.startsWith("image/") ? "image" : mimeType.startsWith("video/") ? "video" : "file";
+        return {
+          id: "library-" + String(row.id),
+          libraryFileId: String(row.id),
+          messageId: 0,
+          conversationId: 0,
+          role: "library",
+          text: "",
+          created_at: String(row.created_at || ""),
+          kind,
+          name: String(row.file_name || "Library file"),
+          mimeType,
+          size: Number(row.file_size || 0),
+          path: String(row.storage_path),
+          url: signed.signedUrl,
+        };
+      })),
+    ]);
+
+    return {
+      assets: [
+        ...conversationAssets.filter((asset): asset is WorkspaceAsset => asset !== null),
+        ...libraryAssets.filter((asset): asset is WorkspaceAsset => asset !== null),
+      ],
+    };
+  });
 
 export const getWorkspaceLiveUpdates = createServerFn({ method: "POST" })
-  .validator(z.object({ token: auth, workspaceId: z.string().uuid().optional() }))
-  .handler(async ({ data }) => invokeWorkspaceAdmin<any>(data.token, {
-    action: "workspace-live-updates",
-    ...(data.workspaceId ? { workspaceId: data.workspaceId } : {}),
-  }));
+  .validator(z.object({ token: auth }))
+  .handler(async ({ data }) => {
+    const { db, workspaceId, isSupport, staffTitle } = await ensureWorkspace(data.token, undefined, true);
+    if (isSupport) {
+      const [handoffsResult, notificationsResult, customersResult] = await Promise.all([
+        db.from("human_requests").select("id,conversation_id,contact_id,visitor_name,visitor_email,visitor_phone,reason,status,created_at,handled_at,contacts(name,email,phone)")
+          .eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
+        db.from("workspace_notifications").select("id,notification_type,title,body,conversation_id,contact_id,human_request_id,website_connection_id,is_read,created_at")
+          .eq("workspace_id", workspaceId).eq("notification_type", "human_request").order("created_at", { ascending: false }).limit(200),
+        db.from("contacts").select("id,name,email,phone,source,orders_count,lifetime_value_rwf,last_interaction")
+          .eq("workspace_id", workspaceId).order("last_interaction", { ascending: false }),
+      ]);
+      return {
+        websites: [],
+        handoffs: check(handoffsResult.data, handoffsResult.error),
+        notifications: check(notificationsResult.data, notificationsResult.error),
+        customers: check(customersResult.data, customersResult.error),
+        conversations: [],
+        channelConnections: [],
+        accessMode: "support" as const,
+        staffTitle,
+      };
+    }
+    const [websitesResult, handoffsResult, notificationsResult, customersResult, conversationsResult, channelsResult] =
+      await Promise.all([
+        db.from("website_connections").select("id,name,website_url,domain,public_key,status,last_seen_at,last_scanned_at,created_at")
+          .eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
+        db.from("human_requests").select("id,conversation_id,contact_id,visitor_name,visitor_email,visitor_phone,reason,status,created_at,handled_at,conversations(channel,latest_text,updated_at),contacts(name,email,phone)")
+          .eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
+        db.from("workspace_notifications").select("id,notification_type,title,body,conversation_id,contact_id,human_request_id,website_connection_id,is_read,created_at")
+          .eq("workspace_id", workspaceId).eq("notification_type", "human_request").order("created_at", { ascending: false }).limit(200),
+        db.from("contacts").select("id,name,email,phone,source,orders_count,lifetime_value_rwf,last_interaction")
+          .eq("workspace_id", workspaceId).order("last_interaction", { ascending: false }),
+        db.from("conversations").select("id,channel,latest_text,status,updated_at,group_name")
+          .eq("workspace_id", workspaceId).order("updated_at", { ascending: false }).limit(200),
+        db.from("channel_connections").select("id,channel,provider,display_name,external_id,phone_number,status,created_at")
+          .eq("workspace_id", workspaceId),
+      ]);
+    return {
+      websites: check(websitesResult.data, websitesResult.error),
+      handoffs: check(handoffsResult.data, handoffsResult.error),
+      notifications: check(notificationsResult.data, notificationsResult.error),
+      customers: check(customersResult.data, customersResult.error),
+      conversations: check(conversationsResult.data, conversationsResult.error),
+      channelConnections: check(channelsResult.data, channelsResult.error),
+      accessMode: "owner" as const,
+      staffTitle: null,
+    };
+  });
 
 export const markHumanRequestNotificationRead = createServerFn({ method: "POST" })
   .validator(z.object({ token: auth, notificationId: z.number().int().positive() }))
-  .handler(async ({ data }) => invokeWorkspaceAdmin<any>(data.token, {
-    action: "mark-human-request-read",
-    notificationId: data.notificationId,
-  }));
+  .handler(async ({ data }) => {
+    const { db, workspaceId } = await ensureWorkspace(data.token, undefined, true);
+    const { data: notification, error } = await db.from("workspace_notifications")
+      .update({ is_read: true })
+      .eq("id", data.notificationId)
+      .eq("workspace_id", workspaceId)
+      .eq("notification_type", "human_request")
+      .select("id")
+      .single();
+    const saved = check(notification, error);
+    return { ok: true, notificationId: Number(saved.id) };
+  });
 
 
 
@@ -161,10 +432,23 @@ export const getVisitorNotifications = createServerFn({ method: "POST" })
 
 export const markVisitorMessagesRead = createServerFn({ method: "POST" })
   .validator(z.object({ token: auth, conversationId: z.number().int().positive() }))
-  .handler(async ({ data }) => invokeWorkspaceAdmin<any>(data.token, {
-    action: "mark-visitor-messages-read",
-    conversationId: data.conversationId,
-  }));
+  .handler(async ({ data }) => {
+    const { db, workspaceId } = await ensureWorkspace(data.token);
+    const { data: conversation, error: conversationError } = await db.from("conversations")
+      .select("id")
+      .eq("id", data.conversationId)
+      .eq("workspace_id", workspaceId)
+      .maybeSingle();
+    if (conversationError || !conversation) throw new Error("Conversation not found.");
+    const { data: markedMessages, error } = await db.from("messages")
+      .update({ read_at: new Date().toISOString() })
+      .eq("conversation_id", data.conversationId)
+      .eq("role", "customer")
+      .is("read_at", null)
+      .select("id");
+    if (error) throw new Error("Could not mark visitor messages as read.");
+    return { ok: true, markedCount: markedMessages?.length ?? 0 };
+  });
 
 export const addKnowledge = createServerFn({ method: "POST" })
   .validator(z.object({
@@ -284,11 +568,46 @@ export const saveWorkspaceProfile = createServerFn({ method: "POST" })
 
 export const getConversationMessages = createServerFn({ method: "POST" })
   .validator(z.object({ token: auth, conversationId: z.number().int().positive(), workspaceId: z.string().uuid().optional() }))
-  .handler(async ({ data }) => invokeWorkspaceAdmin<any>(data.token, {
-    action: "conversation-messages",
-    conversationId: data.conversationId,
-    ...(data.workspaceId ? { workspaceId: data.workspaceId } : {}),
-  }));
+  .handler(async ({ data }) => {
+    const { db, workspaceId } = await ensureWorkspace(data.token, data.workspaceId);
+    const { data: conv, error: convErr } = await db
+      .from("conversations")
+      .select("id,channel,latest_text,status,created_at,updated_at")
+      .eq("id", data.conversationId)
+      .eq("workspace_id", workspaceId)
+      .single();
+    if (convErr || !conv) throw new Error("Conversation not found.");
+
+    const { data: messages, error: msgErr } = await db
+      .from("messages")
+      .select("id,conversation_id,role,text,created_at,attachments")
+      .eq("conversation_id", data.conversationId)
+      .eq("is_voice", false)
+      .order("id", { ascending: true });
+    if (msgErr) throw new Error(msgErr.message);
+
+    const mappedMessages = await Promise.all((messages ?? []).map(async (m: any) => {
+      const attachments = Array.isArray(m.attachments)
+        ? await Promise.all(m.attachments.map(async (item: any) => {
+            if (!item || typeof item !== "object" || typeof item.path !== "string" ||
+                !item.path.startsWith(`${workspaceId}/`)) return item;
+            const { data: signed } = await db.storage
+              .from("misma-media")
+              .createSignedUrl(item.path, 3600);
+            return { ...item, ...(signed?.signedUrl ? { url: signed.signedUrl } : {}) };
+          }))
+        : [];
+      return {
+        id: String(m.id),
+        role: m.role as "customer" | "ai" | "human" | "system",
+        text: m.text as string,
+        created_at: m.created_at as string,
+        attachments,
+      };
+    }));
+
+    return { conversation: conv, messages: mappedMessages };
+  });
 
 export const getConversationActivity = createServerFn({ method: "POST" })
   .validator(z.object({
@@ -297,19 +616,61 @@ export const getConversationActivity = createServerFn({ method: "POST" })
     conversationId: z.number().int().positive(),
     afterMessageId: z.number().int().nonnegative().default(0),
   }))
-  .handler(async ({ data }) => invokeWorkspaceAdmin<any>(data.token, {
-    action: "conversation-activity",
-    workspaceId: data.workspaceId,
-    conversationId: data.conversationId,
-    afterMessageId: data.afterMessageId,
-  }));
+  .handler(async ({ data }) => {
+    const { db, workspaceId } = await ensureWorkspace(data.token, data.workspaceId);
+    const { data: conversation, error: conversationError } = await db.from("conversations")
+      .select("id,channel,status,visitor_typing_until")
+      .eq("id", data.conversationId)
+      .eq("workspace_id", workspaceId)
+      .maybeSingle();
+    if (conversationError || !conversation) throw new Error("Conversation not found.");
+    if (String(conversation.channel || "").toLowerCase() !== "website") {
+      throw new Error("Live customer activity is available for website conversations only.");
+    }
+
+    const { data: rows, error } = await db.from("messages")
+      .select("id,role,text,created_at,attachments")
+      .eq("conversation_id", data.conversationId)
+      .eq("is_voice", false)
+      .in("role", ["customer", "ai", "human"])
+      .gt("id", data.afterMessageId)
+      .order("id", { ascending: true })
+      .limit(30);
+    if (error) throw new Error("Could not refresh the customer conversation.");
+
+    return {
+      conversation: {
+        id: Number(conversation.id),
+        status: String(conversation.status || ""),
+        visitorTypingUntil: conversation.visitor_typing_until ?? null,
+      },
+      messages: (rows ?? []).map((message: any) => ({
+        id: String(message.id),
+        role: message.role as "customer" | "ai" | "human",
+        text: String(message.text || ""),
+        created_at: String(message.created_at || ""),
+        attachments: Array.isArray(message.attachments) ? message.attachments : [],
+      })),
+    };
+  });
 
 export const createConversation = createServerFn({ method: "POST" })
   .validator(z.object({ token: auth, title: z.string().optional() }))
-  .handler(async ({ data }) => invokeWorkspaceAdmin<any>(data.token, {
-    action: "create-conversation",
-    ...(data.title ? { title: data.title } : {}),
-  }));
+  .handler(async ({ data }) => {
+    const { db, workspaceId } = await ensureWorkspace(data.token);
+    const { data: conv, error } = await db
+      .from("conversations")
+      .insert({
+        workspace_id: workspaceId,
+        channel: "Dashboard",
+        latest_text: data.title || "New chat",
+        status: "AI",
+      })
+      .select("id,channel,latest_text,status,created_at,updated_at")
+      .single();
+    if (error || !conv) throw new Error(error?.message || "Could not start conversation.");
+    return { conversation: conv };
+  });
 
 export const createWorkspaceLibraryFile = createServerFn({ method: "POST" })
   .validator(z.object({

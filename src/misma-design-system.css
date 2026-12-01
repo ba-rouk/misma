@@ -2734,4 +2734,3 @@ html[data-misma-color-mode="dark"] .misma-color-picker-popover,.aichat[data-mism
 @media (prefers-reduced-motion: reduce) {
   .misma-color-picker-backdrop,.misma-color-picker-popover { animation: none !important; }
 }
-

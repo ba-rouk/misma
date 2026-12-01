@@ -11,6 +11,7 @@ import {
 import {
   getMismaData,
   getWorkspaceAssets,
+  getVisitorNotifications,
   getWorkspaceLiveUpdates,
   getConversationMessages,
   getConversationActivity,
@@ -2824,10 +2825,13 @@ function Dashboard() {
 
   const refreshVisitorNotifications = () => {
     if (!token) return;
-    getWorkspaceLiveUpdates({ data: { token } })
-      .then((liveData) => {
-        setUnreadVisitorMessages(liveData.unreadVisitorMessages ?? []);
-        setUnreadVisitorCount(liveData.unreadVisitorCount ?? 0);
+    Promise.all([
+      getVisitorNotifications({ data: { token } }),
+      getWorkspaceLiveUpdates({ data: { token } }),
+    ])
+      .then(([visitorData, liveData]) => {
+        setUnreadVisitorMessages(visitorData.unreadVisitorMessages ?? []);
+        setUnreadVisitorCount(visitorData.unreadVisitorCount ?? 0);
         setConnectedWebsites(liveData.websites ?? []);
         setHumanHandoffs(liveData.handoffs ?? []);
         setAllNotifications(liveData.notifications ?? []);
@@ -2928,7 +2932,7 @@ function Dashboard() {
       textarea.style.height = "auto";
       const maxHeight = Math.min(190, window.innerWidth < 768 ? Math.round(window.innerHeight * 0.34) : 190);
       const contentHeight = textarea.scrollHeight;
-      textarea.style.height = `${Math.max(34, Math.min(contentHeight, maxHeight))}px`;
+      textarea.style.height = `${Math.max(38, Math.min(contentHeight, maxHeight))}px`;
       textarea.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
     };
     const frame = window.requestAnimationFrame(resize);
@@ -3583,7 +3587,7 @@ function Dashboard() {
             });
             return {
               conversation: record.conversation,
-              messages: record.messages.map((message: any) => ({
+              messages: record.messages.map((message) => ({
                 id: message.id,
                 role: message.role,
                 text: message.text,
@@ -5152,7 +5156,7 @@ function Dashboard() {
           if (additions.length) {
             setMessages((current) => {
               const existingIds = new Set(current.map((message) => String(message.id)));
-              const fresh = additions.filter((message: any) => !existingIds.has(String(message.id)));
+              const fresh = additions.filter((message) => !existingIds.has(String(message.id)));
               return fresh.length ? [...current, ...fresh] : current;
             });
             const latest = additions[additions.length - 1];
@@ -5166,7 +5170,7 @@ function Dashboard() {
                   }
                 : conversation
             ));
-            const newCustomerMessages = additions.filter((message: any) => message.role === "customer");
+            const newCustomerMessages = additions.filter((message) => message.role === "customer");
             if (newCustomerMessages.length) {
               setUnreadVisitorMessages((current) =>
                 current.filter((item) => item.conversationId !== currentConversationId)

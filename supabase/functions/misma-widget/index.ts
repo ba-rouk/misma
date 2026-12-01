@@ -521,8 +521,8 @@ async function answerCustomer(db: Db, workspaceId: string, message: string, voic
       ...(recommendations.length ? [] : ["No verified image-backed media entries were found in the current website content index. Suggest browsing the site's gallery or media pages. Do not invent titles, posters or images."])
     ] : []),
   ].join("\n");
-  const generated = await generateText(system, message, undefined, undefined, voice);
-  return { answer: normalizeAssistantText(generated) || generated.trim(), recommendations };
+  const answer = await generateText(system, message, undefined, undefined, voice);
+  return { answer: normalizeAssistantText(answer) || answer.trim(), recommendations };
 }
 
 function sanitizeWidgetTheme(value: unknown): AnyRecord | null {
@@ -638,7 +638,7 @@ async function ensureWebsiteConversation(db: Db, site: AnyRecord, visitorId: str
     channel: "Website",
     latest_text: "",
     status: "AI",
-    website_id: site.id,
+    website_connection_id: site.id,
     visitor_session_id: sessionId,
   }).select("id,contact_id").single();
   if (created.error || !created.data) {
@@ -1374,9 +1374,9 @@ async function extractBusinessData(inputText: string, sourceName: string, scanSi
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const prompt = attempt === 0 ? basePrompt :
       basePrompt + "\n\nRETRY: Return only one complete JSON object matching the same schema. The previous output failed parsing or validation. Do not truncate, add prose, or use Markdown.";
-    const generated = await generateText(system, prompt, WEBSITE_EXTRACTION_OUTPUT, scanSignal);
+    const answer = await generateText(system, prompt, WEBSITE_EXTRACTION_OUTPUT, scanSignal);
     try {
-      const parsed = parseJsonObject(generated);
+      const parsed = parseJsonObject(answer);
       const checked = WEBSITE_EXTRACTION_SCHEMA.safeParse(parsed);
       if (!checked.success) {
         const issues = checked.error.issues.slice(0, 8).map((issue) => issue.path.join(".") + ": " + issue.message).join("; ");
@@ -1387,7 +1387,7 @@ async function extractBusinessData(inputText: string, sourceName: string, scanSi
       console.error("[misma-widget] Website extraction failed JSON/Zod validation.", {
         attempt: attempt + 1,
         reason: error instanceof Error ? error.message.slice(0, 400) : "unknown",
-        rawPreview: generated.slice(0, 1600),
+        rawPreview: answer.slice(0, 1600),
       });
       if (attempt === 1) throw new Error("Misma could not convert this website into valid structured knowledge after two attempts. Please retry the scan.");
     }
