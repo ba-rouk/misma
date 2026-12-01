@@ -1353,7 +1353,7 @@ test("website human handoff sends customer typing and new replies to the open bu
 
   assert.match(api, /export const getConversationActivity = createServerFn/);
   assert.match(api, /workspaceId: z\.string\(\)\.uuid\(\)/);
-  assert.match(api, /ensureWorkspace\(data\.token, data\.workspaceId\)/);
+  assert.match(api, /invokeWorkspaceAdmin[\s\S]*conversation-activity/);
   assert.match(workspaceContext, /requestedWorkspaceId\?: string/);
   assert.match(workspaceContext, /membershipQuery = membershipQuery\.eq\("workspace_id", requestedWorkspaceId\)/);
   assert.match(dashboard, /workspaceId: workspace\.id, conversationId: currentConversationId/);
