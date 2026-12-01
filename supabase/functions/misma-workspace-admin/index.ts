@@ -300,7 +300,7 @@ async function loadWorkspaceAssets(
       if (kind === "video-frame" || kind === "video-job") continue;
       const path = typeof attachment.path === "string" && attachment.path.startsWith(workspaceId + "/")
         ? attachment.path : "";
-      const originalUrl = typeof attachment.url === "string" && /^https:\\/\\//i.test(attachment.url)
+      const originalUrl = typeof attachment.url === "string" && /^https:\/\//i.test(attachment.url)
         ? attachment.url : "";
       if (!path && !originalUrl) continue;
       let url = originalUrl;
