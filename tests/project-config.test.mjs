@@ -1957,7 +1957,7 @@ test("workspace bootstrap explains Supabase PGRST303 as an infrastructure upgrad
   assert.match(context, /PGRST303/);
   assert.match(context, /JWT issued at future/i);
   assert.match(context, /PostgREST infrastructure clock-validation issue/);
-  assert.match(context, /PostgREST 14\\.18 or newer/);
+  assert.ok(context.includes("PostgREST 14.18 or newer"));
   assert.match(context, /Project Settings > Infrastructure > Project upgrades/);
   assert.match(context, /not a missing or deleted workspace/);
   assert.match(context, /connected websites remain intact/);
