@@ -10699,3 +10699,28 @@ html[data-misma-reduce-motion="true"] *::after {
   border-top-color: rgba(23,34,53,.18) !important;
   background: #f3f6fb !important;
 }
+
+
+/* Slightly shorter resting composer while preserving 44px action tap targets. */
+.aichat-composer-card.aichat-composer-card-tools {
+  gap: 7px;
+  padding: 8px 12px;
+}
+.aichat-composer-input-row .aichat-composer-textarea {
+  height: 34px;
+  min-height: 34px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+@media (max-width: 767px) {
+  .aichat-composer-card.aichat-composer-card-tools {
+    gap: 6px;
+    padding: 7px 10px;
+  }
+  .aichat-composer-input-row .aichat-composer-textarea {
+    height: 34px;
+    min-height: 34px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+}

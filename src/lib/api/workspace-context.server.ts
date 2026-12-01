@@ -34,7 +34,13 @@ export async function ensureWorkspace(
   const { data: membership, error: membershipError } = await membershipQuery
     .limit(1)
     .maybeSingle();
-  if (membershipError) throw new Error(`Could not load your workspace: ${membershipError.message}`);
+  if (membershipError) {
+    const message = String(membershipError.message || "Workspace membership could not be read.");
+    if (/JWT issued at future/i.test(message)) {
+      throw new Error("Supabase rejected your session because its token timestamp is ahead of the API/database clock. This is a time-synchronization issue, not a missing or deleted workspace. Refresh the page; if it continues, sign out and back in.");
+    }
+    throw new Error(`Could not load your workspace: ${message}`);
+  }
 
   if (membership) {
     const { data: supportAccess, error: supportError } = await db

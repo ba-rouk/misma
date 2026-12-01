@@ -1950,3 +1950,21 @@ test("Misma Appearance controls persist color mode, contrast, colors, typography
   assert.match(styles, /data-misma-contrast="increased"/);
   assert.match(styles, /data-misma-reduce-motion="true"/);
 });
+
+
+test("workspace bootstrap explains future-issued JWT errors without treating them as missing workspaces", async () => {
+  const context = await read("../src/lib/api/workspace-context.server.ts");
+  assert.match(context, /JWT issued at future/i);
+  assert.match(context, /time-synchronization issue/);
+  assert.match(context, /not a missing or deleted workspace/);
+  assert.match(context, /Refresh the page/);
+});
+
+test("dashboard composer is slightly shorter while retaining full-size action controls", async () => {
+  const dashboard = await read("../src/routes/dashboard.tsx");
+  const styles = await read("../src/styles.css");
+  assert.match(dashboard, /Math\.max\(34, Math\.min\(contentHeight, maxHeight\)\)/);
+  assert.match(styles, /\.aichat-composer-card\.aichat-composer-card-tools\s*\{\s*gap: 7px;\s*padding: 8px 12px;/);
+  assert.match(styles, /height: 34px;\s*min-height: 34px;/);
+  assert.match(styles, /\.misma-voice-primary[^}]*?44px/s);
+});
