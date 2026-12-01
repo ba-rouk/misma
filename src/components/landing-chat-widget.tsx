@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { getSupabaseConfig } from "../lib/supabase";
 import { MismaIcon } from "./misma-icon";
 
@@ -91,7 +91,7 @@ export function LandingChatWidget() {
     }
   };
 
-  const submitHumanRequest = async (event: React.FormEvent<HTMLFormElement>) => {
+  const submitHumanRequest = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (humanRequestBusy) return;
     const name = humanName.trim();
