@@ -1089,6 +1089,20 @@ Deno.serve(async (request) => {
       });
     }
 
+    const { data: supportAccess, error: supportAccessError } = await db
+      .from("workspace_staff_access")
+      .select("user_id")
+      .eq("workspace_id", workspaceId)
+      .eq("user_id", userData.user.id)
+      .maybeSingle();
+    if (supportAccessError) {
+      console.error("[misma-chat] Could not verify support access.", supportAccessError.code);
+      return jsonResponse(500, { error: "Could not verify workspace permissions." });
+    }
+    if (supportAccess) {
+      return jsonResponse(403, { error: "Customer-support accounts cannot access private workspace chats." });
+    }
+
     if (action === "core01-feedback") {
       const messageId = Number(input.messageId);
       const rating = input.rating === "up" || input.rating === "down" ? input.rating : null;
