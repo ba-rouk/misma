@@ -1962,9 +1962,9 @@ test("website widget token usage is disabled without touching website connection
   const widget = await read("../supabase/functions/misma-widget/index.ts");
   const migration = await read("../supabase/migrations/20261201110000_remove_website_widget_token_usage.sql");
   assert.doesNotMatch(widget, /WidgetTokenUsage|readWidgetTokenUsage|website_widget_usage_events|tokenUsage/);
-  assert.match(widget, /async function generateText[\\s\\S]*Promise<string>/);
-  assert.match(migration, /drop function if exists public\\.get_website_widget_usage_summary/i);
-  assert.match(migration, /drop table if exists public\\.website_widget_usage_events/i);
+  assert.match(widget, /async function generateText[\s\S]*Promise<string>/);
+  assert.match(migration, /drop function if exists public\.get_website_widget_usage_summary/i);
+  assert.match(migration, /drop table if exists public\.website_widget_usage_events/i);
   assert.doesNotMatch(migration, /website_connections|workspace_members/);
 });
 
