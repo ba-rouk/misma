@@ -214,7 +214,7 @@ async function loadWorkspaceBootstrap(
     if (error) throw new Error("Could not load unread visitor messages.");
     unreadVisitorCount = count ?? 0;
     const conversationById = new Map<number, AnyRecord>(
-      rawConversations.map((conversation: AnyRecord) => [Number(conversation.id), conversation]),
+      rawConversations.map((conversation: AnyRecord) => [Number(conversation.id), conversation] as const),
     );
     unreadVisitorMessages = (unreadRows ?? []).map((message: AnyRecord) => {
       const conversationId = Number(message.conversation_id);
