@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { decodeJwt } from "jose";
+import { createRemoteJWKSet, jwtVerify } from "jose";
 import * as z from "zod/v4";
 import {
   createMcpHandler,
@@ -38,6 +38,8 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
 
 const resourceMetadataUrl = new URL(getOAuthProtectedResourceMetadataUrl(MCP_ENDPOINT_URL).toString());
 const authorizationServer = SUPABASE_AUTH_ISSUER;
+const SUPABASE_JWKS_URL = new URL(SUPABASE_URL + "/auth/v1/.well-known/jwks.json");
+const supabaseJwks = createRemoteJWKSet(SUPABASE_JWKS_URL);
 
 function requiredEnv(name: string): string {
   const value = process.env[name]?.trim();
@@ -67,21 +69,20 @@ function userScopedSupabase(accessToken: string): SupabaseClient {
 const verifier: OAuthTokenVerifier = {
   async verifyAccessToken(token: string): Promise<AuthInfo> {
     try {
-      // Supabase Auth validates the token signature, revocation and current user.
-      const db = userScopedSupabase(token);
-      const { data, error } = await db.auth.getUser(token);
-      if (error || !data.user) {
-        throw new Error("Supabase rejected the access token.");
-      }
-
-      // getUser validates the signature. Claims are decoded only after that check.
-      const claims = decodeJwt(token) as MismaMcpClaims;
+      // Verify the JWT signature against the project's public JWKS. No shared
+      // JWT signing secret or service-role credential is stored by this service.
+      const { payload } = await jwtVerify(token, supabaseJwks, {
+        issuer: SUPABASE_AUTH_ISSUER,
+        audience: MCP_RESOURCE_URL,
+        algorithms: ["ES256", "RS256"],
+      });
+      const claims = payload as MismaMcpClaims;
       if (
         !isAuthorizedMismaMcpToken(claims, {
           issuer: SUPABASE_AUTH_ISSUER,
           resource: MCP_RESOURCE_URL,
         }) ||
-        claims.sub !== data.user.id
+        typeof claims.sub !== "string"
       ) {
         throw new Error("The token is not authorized for this Misma MCP resource.");
       }
@@ -98,16 +99,7 @@ const verifier: OAuthTokenVerifier = {
         resource,
         resourceMetadataUrl: resourceMetadataUrl.toString(),
         extra: {
-          userId: data.user.id,
-          email: data.user.email ?? null,
-          name: typeof data.user.user_metadata?.full_name === "string"
-            ? data.user.user_metadata.full_name
-            : typeof data.user.user_metadata?.name === "string"
-              ? data.user.user_metadata.name
-              : null,
-          nickname: typeof data.user.user_metadata?.username === "string"
-            ? data.user.user_metadata.username
-            : null,
+          userId: claims.sub,
         },
       };
     } catch {
@@ -178,41 +170,6 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
     if (memberships.length === 1) return memberships[0];
     throw new Error("This account belongs to multiple workspaces. Supply workspace_id to select one.");
   }
-
-  server.registerTool(
-    "misma_get_profile",
-    {
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        openWorldHint: false,
-      },
-      description: "Return the single Misma account represented by the validated connection. The ID is stable across reconnects and does not expose another account.",
-      inputSchema: z.object({}),
-      outputSchema: z.object({
-        id: z.string().min(1),
-        name: z.string().optional(),
-        nickname: z.string().optional(),
-      }).strict(),
-      securitySchemes: [{ type: "oauth2", scopes: ["openid", "profile"] }],
-      _meta: {
-        "openai/profile": true,
-      },
-    },
-    async () => {
-      const profile: { id: string; name?: string; nickname?: string } = {
-        id: userId,
-      };
-      const name = authInfo.extra?.name;
-      const nickname = authInfo.extra?.nickname;
-      if (typeof name === "string" && name.trim()) profile.name = name.trim();
-      if (typeof nickname === "string" && nickname.trim()) profile.nickname = nickname.trim();
-      return {
-        content: [{ type: "text" as const, text: JSON.stringify(profile) }],
-        structuredContent: profile,
-      };
-    },
-  );
 
   server.registerTool(
     "misma_list_workspaces",
