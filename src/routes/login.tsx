@@ -6,11 +6,18 @@ import { getSupabaseClient, getSupabaseConfig } from "../lib/supabase";
 
 const POST_LOGIN_REDIRECT_KEY = "misma_post_login_redirect";
 
-function safeDashboardDestination(value: string | null): string {
+function safePostLoginDestination(value: string | null): string {
   if (!value || typeof window === "undefined") return "/dashboard";
   try {
     const target = new URL(value, window.location.origin);
-    if (target.origin !== window.location.origin || !(target.pathname === "/dashboard" || target.pathname.startsWith("/dashboard/"))) return "/dashboard";
+    const isDashboardRoute =
+      target.pathname === "/dashboard" || target.pathname.startsWith("/dashboard/");
+    const isOAuthConsentRoute =
+      target.pathname === "/oauth/consent" &&
+      Boolean(target.searchParams.get("authorization_id"));
+    if (target.origin !== window.location.origin || (!isDashboardRoute && !isOAuthConsentRoute)) {
+      return "/dashboard";
+    }
     return target.pathname + target.search + target.hash;
   } catch {
     return "/dashboard";
@@ -20,11 +27,11 @@ function safeDashboardDestination(value: string | null): string {
 function getPostLoginDestination(): string {
   const requested = new URLSearchParams(window.location.search).get("redirect");
   if (requested) {
-    const safe = safeDashboardDestination(requested);
+    const safe = safePostLoginDestination(requested);
     sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, safe);
     return safe;
   }
-  return safeDashboardDestination(sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY));
+  return safePostLoginDestination(sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY));
 }
 
 function consumePostLoginDestination(): string {

@@ -60,3 +60,28 @@ jobs:
 
       - name: Check memory backfill Edge Function
         run: deno check supabase/functions/misma-memory-backfill/index.ts
+
+  mcp-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mcp-server/package.json
+
+      - name: Install MCP service dependencies
+        working-directory: mcp-server
+        run: npm install
+
+      - name: Run MCP service tests
+        working-directory: mcp-server
+        run: npm test
+
+      - name: Build MCP service
+        working-directory: mcp-server
+        run: npm run build
