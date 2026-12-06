@@ -122,14 +122,12 @@ const readOnlySecurity = {
     destructiveHint: false,
     openWorldHint: false,
   },
-  _meta: {
-    securitySchemes: [
-      {
-        type: "oauth2",
-        scopes: ["openid", "profile"],
-      },
-    ],
-  },
+  securitySchemes: [
+    {
+      type: "oauth2",
+      scopes: ["openid", "profile"],
+    },
+  ],
 } as const;
 
 function jsonText(value: unknown) {
@@ -196,8 +194,8 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
         name: z.string().optional(),
         nickname: z.string().optional(),
       }).strict(),
+      securitySchemes: [{ type: "oauth2", scopes: ["openid", "profile"] }],
       _meta: {
-        securitySchemes: [{ type: "oauth2", scopes: ["openid", "profile"] }],
         "openai/profile": true,
       },
     },
