@@ -18,13 +18,13 @@ import {
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { isAuthorizedMismaMcpToken, readScopes, type MismaMcpClaims } from "./security.js";
 
-const SUPABASE_URL = requiredEnv("SUPABASE_URL").replace(/\\/$/, "");
+const SUPABASE_URL = withoutTrailingSlash(requiredEnv("SUPABASE_URL"));
 const SUPABASE_PUBLISHABLE_KEY = requiredEnv("SUPABASE_PUBLISHABLE_KEY");
 const SUPABASE_AUTH_ISSUER = (
   process.env.SUPABASE_AUTH_ISSUER || SUPABASE_URL + "/auth/v1"
-).replace(/\\/$/, "");
+);
 const MCP_ENDPOINT_URL = new URL(requiredEnv("MCP_ENDPOINT_URL"));
-const MCP_RESOURCE_URL = MCP_ENDPOINT_URL.toString().replace(/\\/$/, "");
+const MCP_RESOURCE_URL = withoutTrailingSlash(MCP_ENDPOINT_URL.toString());
 const PORT = Number(process.env.PORT || 10000);
 
 if (MCP_ENDPOINT_URL.protocol !== "https:" && process.env.NODE_ENV === "production") {
@@ -46,6 +46,10 @@ function requiredEnv(name: string): string {
     throw new Error("Missing required environment variable: " + name);
   }
   return value;
+}
+
+function withoutTrailingSlash(value: string): string {
+  return value.endsWith("/") ? value.slice(0, -1) : value;
 }
 
 function userScopedSupabase(accessToken: string): SupabaseClient {
