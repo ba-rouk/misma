@@ -26,7 +26,7 @@ test("MCP HTTP resource challenges unauthenticated clients and publishes CORS-en
   const origin = "http://127.0.0.1:6274";
   const endpoint = `http://127.0.0.1:${port}`;
   const stderr: string[] = [];
-  const child = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
+  const child = spawn("node", ["--import", "tsx", "src/index.ts"], {
     cwd: mcpServerDirectory,
     env: {
       ...process.env,
