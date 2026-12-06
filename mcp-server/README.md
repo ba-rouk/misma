@@ -8,7 +8,6 @@ It uses the existing Supabase Auth identity and the user's own OAuth access toke
 
 | Tool | Purpose |
 |---|---|
-| `misma_get_profile` | Identify the Misma account represented by the connection |
 | `misma_list_workspaces` | List workspaces the signed-in user belongs to |
 | `misma_get_business_profile` | Retrieve an authorized workspace profile |
 | `misma_search_business_knowledge` | Search approved Core.01 lessons and approved knowledge entries |
@@ -126,7 +125,7 @@ For public directory distribution, complete OpenAI's separate app review and pub
 
 ## Security notes
 
-- Every request is checked with Supabase Auth `getUser(token)`; JWT claims are inspected only after Supabase validates the token.
+- Every request's JWT signature is verified against the Supabase project's public JWKS, with issuer, audience, expiration and signing-algorithm checks before the claims are used.
 - The same OAuth access token is forwarded to Supabase PostgREST, so RLS applies as the connected user.
 - The server never uses a service-role key.
 - Workspace IDs are checked against `workspace_members` for every workspace-scoped tool.
