@@ -89,7 +89,7 @@ function OAuthConsent() {
     }
   };
 
-  const requestedScopes = (details?.scope ?? "").split(/\\s+/).filter(Boolean);
+  const requestedScopes = (details?.scope ?? "").trim().split(" ").filter(Boolean);
   const scopeDescriptions: Record<string, string> = {
     openid: "Confirm your Misma account identity",
     profile: "Share your basic account profile",
