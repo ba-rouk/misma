@@ -114,12 +114,14 @@ const readOnlySecurity = {
     destructiveHint: false,
     openWorldHint: false,
   },
-  securitySchemes: [
-    {
-      type: "oauth2",
-      scopes: ["openid", "profile"],
-    },
-  ],
+  _meta: {
+    securitySchemes: [
+      {
+        type: "oauth2",
+        scopes: ["openid", "profile"],
+      },
+    ],
+  },
 } as const;
 
 function jsonText(value: unknown) {
