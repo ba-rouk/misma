@@ -15,6 +15,7 @@ const validClaims = {
   exp: expected.nowSeconds + 300,
   client_id: "registered-misma-client",
   resource: expected.resource,
+  aud: ["authenticated", expected.resource],
   misma_mcp_read_only: true,
 };
 
@@ -25,6 +26,10 @@ test("accepts a valid, resource-bound, read-only Misma token", () => {
 test("rejects tokens issued for another resource", () => {
   assert.equal(
     isAuthorizedMismaMcpToken({ ...validClaims, resource: "https://another.example/mcp" }, expected),
+    false,
+  );
+  assert.equal(
+    isAuthorizedMismaMcpToken({ ...validClaims, aud: "authenticated" }, expected),
     false,
   );
 });
