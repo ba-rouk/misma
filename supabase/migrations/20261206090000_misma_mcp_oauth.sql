@@ -113,16 +113,16 @@ begin
     execute format('drop policy if exists %I on public.%I', delete_policy, target_table);
 
     execute format(
-      'create policy %I on public.%I as restrictive for insert to authenticated with check ((auth.jwt() ->> %L) is distinct from 'true')',
-      insert_policy, target_table, 'misma_mcp_read_only'
+      'create policy %I on public.%I as restrictive for insert to authenticated with check ((auth.jwt() ->> %L) is distinct from %L)',
+      insert_policy, target_table, 'misma_mcp_read_only', 'true'
     );
     execute format(
-      'create policy %I on public.%I as restrictive for update to authenticated using ((auth.jwt() ->> %L) is distinct from 'true') with check ((auth.jwt() ->> %L) is distinct from 'true')',
-      update_policy, target_table, 'misma_mcp_read_only', 'client_id'
+      'create policy %I on public.%I as restrictive for update to authenticated using ((auth.jwt() ->> %L) is distinct from %L) with check ((auth.jwt() ->> %L) is distinct from %L)',
+      update_policy, target_table, 'misma_mcp_read_only', 'true', 'misma_mcp_read_only', 'true'
     );
     execute format(
-      'create policy %I on public.%I as restrictive for delete to authenticated using ((auth.jwt() ->> %L) is distinct from 'true')',
-      delete_policy, target_table, 'misma_mcp_read_only'
+      'create policy %I on public.%I as restrictive for delete to authenticated using ((auth.jwt() ->> %L) is distinct from %L)',
+      delete_policy, target_table, 'misma_mcp_read_only', 'true'
     );
   end loop;
 end;
