@@ -43,7 +43,7 @@ export function readScopes(claims: MismaMcpClaims): string[] {
     return value.filter((item): item is string => typeof item === "string" && item.length > 0);
   }
   if (typeof value === "string") {
-    return value.split(/\\s+/).filter(Boolean);
+    return value.trim().split(" ").filter(Boolean);
   }
   return [];
 }
