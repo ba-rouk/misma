@@ -8,6 +8,7 @@ It uses the existing Supabase Auth identity and the user's own OAuth access toke
 
 | Tool | Purpose |
 |---|---|
+| `misma_get_profile` | Identify the Misma account represented by the connection |
 | `misma_list_workspaces` | List workspaces the signed-in user belongs to |
 | `misma_get_business_profile` | Retrieve an authorized workspace profile |
 | `misma_search_business_knowledge` | Search approved Core.01 lessons and approved knowledge entries |
@@ -61,8 +62,8 @@ Apply `supabase/migrations/20261206090000_misma_mcp_oauth.sql` to the existing M
 
 This migration:
 - Creates a private allow-list of OAuth client IDs and their approved MCP resource URL.
-- Adds `misma_mcp_access_token_hook(event jsonb)`, which adds a `resource` claim and `misma_mcp_read_only=true` only for an allow-listed OAuth client.
-- Adds restrictive RLS policies to RLS-enabled public tables so Supabase OAuth client tokens cannot INSERT, UPDATE or DELETE records. Existing browser sessions keep their current policies.
+- Adds `misma_mcp_access_token_hook(event jsonb)`, which adds the exact `resource` claim, includes that URL in `aud`, and sets `misma_mcp_read_only=true` only for an OAuth client that the user approved on Misma's consent page.
+- Adds restrictive RLS policies to RLS-enabled public tables so explicitly approved Misma MCP OAuth tokens cannot INSERT, UPDATE or DELETE records. Other OAuth clients are not affected. Existing browser sessions keep their current policies.
 
 ### 2. Enable Supabase OAuth 2.1
 
@@ -71,8 +72,8 @@ In the Supabase project for Misma:
 1. Open **Authentication → OAuth Server** and enable the OAuth 2.1 server.
 2. Set the Authorization Path to `/oauth/consent`.
 3. In **Authentication → URL Configuration**, confirm the Site URL is `https://misma.onrender.com` (or the actual production Misma app origin).
-4. Enable the **Custom Access Token Hook** in **Authentication → Hooks**, selecting `public.misma_mcp_access_token_hook(event jsonb)`.
-5. Keep OAuth client registration controlled. Register a public OAuth client for each integration client, or enable Dynamic Client Registration only if you intend to allow and review dynamically registered clients.
+4. Enable the **Custom Access Token Hook** in **Authentication → Hooks**, selecting `public.misma_mcp_access_token_hook(event jsonb)`.\n5. Verify the project's JWT signing key is asymmetric (for example ES256 or RS256). Supabase requires asymmetric signing for OIDC ID tokens when requesting the `openid` scope. Check this before testing OAuth; changing signing keys can affect existing JWT consumers.
+5. Keep OAuth client registration controlled. Register a public OAuth client for each integration client, and enable Dynamic Client Registration (DCR) for MCP clients. Misma only adds a client ID to the private allow-list after the user explicitly approves its request.
 
 Supabase endpoints are project-specific and are published by its OAuth discovery document. Do not hard-code a client secret into the MCP server. Public clients use PKCE and do not have a client secret.
 
@@ -119,7 +120,7 @@ set resource = excluded.resource,
 
 Use the same allow-list process for a separately registered Claude client. The resource URL must match `MCP_ENDPOINT_URL` character-for-character.
 
-The access-token hook adds these claims only when the client ID appears in the private allow-list. The MCP service rejects tokens with a different issuer, subject, client ID, resource, or without the read-only claim.
+The consent page calls `misma_allow_mcp_oauth_client` with the OAuth client's ID and the configured MCP resource URL immediately before approval. The access-token hook then adds the resource, audience and read-only claims. The MCP service rejects tokens with a different issuer, subject, client ID, audience or resource, or without the read-only claim.
 
 ### 5. Connect from ChatGPT
 
