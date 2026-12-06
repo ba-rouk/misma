@@ -48,7 +48,11 @@ begin
       case
         when jsonb_typeof(token_claims -> 'aud') = 'array' then
           case
-            when (token_claims -> 'aud') ? mcp_resource
+            when exists (
+              select 1
+                from jsonb_array_elements_text(token_claims -> 'aud') as audience(value)
+               where audience.value = mcp_resource
+            )
               then token_claims -> 'aud'
             else (token_claims -> 'aud') || jsonb_build_array(to_jsonb(mcp_resource))
           end
