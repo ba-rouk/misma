@@ -8,6 +8,7 @@ type AuthorizationDetails = {
   redirect_url?: string;
   scope?: string;
   client?: {
+    id?: string;
     name?: string;
     uri?: string;
     logo_uri?: string;
@@ -76,6 +77,17 @@ function OAuthConsent() {
     setError("");
     try {
       const supabase = getSupabaseClient();
+      if (approve) {
+        const clientId = details?.client?.id;
+        const mcpResource = import.meta.env.NEXT_PUBLIC_MISMA_MCP_ENDPOINT_URL?.trim();
+        if (!clientId) throw new Error("The OAuth client ID could not be verified.");
+        if (!mcpResource) throw new Error("Misma MCP endpoint is not configured yet.");
+        const { error: registrationError } = await supabase.rpc("misma_allow_mcp_oauth_client", {
+          p_client_id: clientId,
+          p_resource: mcpResource,
+        });
+        if (registrationError) throw registrationError;
+      }
       const response = approve
         ? await supabase.auth.oauth.approveAuthorization(authorizationId)
         : await supabase.auth.oauth.denyAuthorization(authorizationId);
