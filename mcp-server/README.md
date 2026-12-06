@@ -39,7 +39,7 @@ Health check: `GET /health`
 
 MCP endpoint: `POST/GET/DELETE /mcp` (Streamable HTTP)
 
-Protected resource metadata is served at the SDK-derived path and at `/.well-known/oauth-protected-resource`.
+Protected resource metadata is served at the SDK-derived path (for example, `/.well-known/oauth-protected-resource/mcp`) and at `/.well-known/oauth-protected-resource`. Every request to `/mcp`, including initialization and tool discovery, requires a valid Bearer token. Missing or invalid tokens receive an HTTP 401 `WWW-Authenticate` challenge that directs the client to the protected-resource metadata.
 
 ## Environment variables
 
@@ -48,6 +48,7 @@ Protected resource metadata is served at the SDK-derived path and at `/.well-kno
 | `SUPABASE_URL` | Yes | Existing Misma Supabase project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | Yes | Supabase publishable key (not a secret key) |
 | `SUPABASE_AUTH_ISSUER` | No | Defaults to `SUPABASE_URL/auth/v1` |
+| `MCP_ALLOWED_ORIGINS` | No | Comma-separated browser origins; defaults to the Misma dashboard and local Inspector origins |
 | `MCP_ENDPOINT_URL` | Yes | Full public MCP URL, ending in `/mcp` |
 | `PORT` | No | Render supplies this automatically |
 
@@ -125,7 +126,9 @@ For public directory distribution, complete OpenAI's separate app review and pub
 
 ## Security notes
 
+- Every request to `/mcp`, including initialization and tool discovery, must carry a valid Bearer token. Missing or invalid tokens receive an HTTP 401 `WWW-Authenticate` challenge.
 - Every request's JWT signature is verified against the Supabase project's public JWKS, with issuer, audience, expiration and signing-algorithm checks before the claims are used.
+- Browser origins are restricted by `MCP_ALLOWED_ORIGINS`; CORS exposes the authentication challenge header to allowed browser clients.
 - The same OAuth access token is forwarded to Supabase PostgREST, so RLS applies as the connected user.
 - The server never uses a service-role key.
 - Workspace IDs are checked against `workspace_members` for every workspace-scoped tool.
