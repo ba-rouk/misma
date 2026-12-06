@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
+
+const mcpServerDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 async function getFreePort(): Promise<number> {
   const server = createServer();
@@ -23,7 +27,7 @@ test("MCP HTTP resource challenges unauthenticated clients and publishes CORS-en
   const endpoint = `http://127.0.0.1:${port}`;
   const stderr: string[] = [];
   const child = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
-    cwd: process.cwd(),
+    cwd: mcpServerDirectory,
     env: {
       ...process.env,
       NODE_ENV: "test",
