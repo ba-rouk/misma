@@ -158,6 +158,9 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
   const server = new McpServer({ name: "misma", version: "0.1.0" });
 
   async function memberWorkspaceIds(): Promise<string[]> {
+    if (!db || typeof userId !== "string") {
+      throw new Error("Misma authentication is required.");
+    }
     const { data, error } = await db
       .from("workspace_members")
       .select("workspace_id")
