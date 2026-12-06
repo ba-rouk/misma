@@ -140,8 +140,8 @@ function toolError(message: string) {
 
 function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
   const userId = authInfo?.extra?.userId;
-  // An unauthenticated client may discover tool schemas, but no handler returns
-  // user data unless the request passed the OAuth bearer-token verifier.
+  // This factory is called only after the HTTP bearer-token middleware has
+  // verified the request and attached its authenticated user context.
   const db = authInfo?.token ? userScopedSupabase(authInfo.token) : null;
   const server = new McpServer({ name: "misma", version: "0.1.0" });
 
