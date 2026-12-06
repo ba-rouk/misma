@@ -71,11 +71,12 @@ In the Supabase project for Misma:
 
 1. Open **Authentication → OAuth Server** and enable the OAuth 2.1 server.
 2. Set the Authorization Path to `/oauth/consent`.
-3. In **Authentication → URL Configuration**, confirm the Site URL is `https://misma.onrender.com` (or the actual production Misma app origin).
-4. Enable the **Custom Access Token Hook** in **Authentication → Hooks**, selecting `public.misma_mcp_access_token_hook(event jsonb)`.\n5. Verify the project's JWT signing key is asymmetric (for example ES256 or RS256). Supabase requires asymmetric signing for OIDC ID tokens when requesting the `openid` scope. Check this before testing OAuth; changing signing keys can affect existing JWT consumers.
-5. Keep OAuth client registration controlled. Register a public OAuth client for each integration client, and enable Dynamic Client Registration (DCR) for MCP clients. Misma only adds a client ID to the private allow-list after the user explicitly approves its request.
+3. Enable **Dynamic Client Registration** because MCP clients such as ChatGPT register their own OAuth client during connection. Review registered clients and revoke unwanted grants.
+4. In **Authentication → URL Configuration**, confirm the Site URL is `https://misma.onrender.com` (or the actual production Misma app origin).
+5. Enable the **Custom Access Token Hook** in **Authentication → Hooks**, selecting `public.misma_mcp_access_token_hook(event jsonb)`.
+6. Verify the project's JWT signing key is asymmetric (ES256 or RS256). Supabase requires asymmetric signing for OIDC ID tokens because this connector requests the `openid` scope. Check this before testing OAuth; changing signing keys can affect existing JWT consumers.
 
-Supabase endpoints are project-specific and are published by its OAuth discovery document. Do not hard-code a client secret into the MCP server. Public clients use PKCE and do not have a client secret.
+Supabase publishes OAuth and OIDC discovery metadata from project-specific endpoints. The connector uses Authorization Code + PKCE. No OAuth client secret is stored in the MCP service.
 
 ### 3. Deploy a separate Render Web Service
 
@@ -93,34 +94,23 @@ In Render:
    - `SUPABASE_AUTH_ISSUER` = `https://grlrrmebnthxguluybgb.supabase.co/auth/v1`
    - `MCP_ENDPOINT_URL` = the service's final public URL plus `/mcp`, for example `https://misma-mcp.onrender.com/mcp`
    - `NODE_ENV` = `production`
-8. Deploy and test `https://YOUR-MCP-HOST/health`.
+8. Add `NEXT_PUBLIC_MISMA_MCP_ENDPOINT_URL` to the **existing Misma dashboard Render service** with the same public MCP URL, then redeploy the dashboard so the consent page can add the OAuth client to the allow-list.
+9. Deploy and test `https://YOUR-MCP-HOST/health`.
 
 If Render assigns a different hostname, update `MCP_ENDPOINT_URL` and use that exact URL everywhere in the OAuth client allow-list.
 
-### 4. Register the OAuth client and allow-list it
+### 4. OAuth client registration and user consent
 
-After creating the OAuth client in Supabase **Authentication → OAuth Apps**:
+No fixed ChatGPT client ID or client secret needs to be generated or entered manually.
 
-1. Use a **public client** with Authorization Code + PKCE.
-2. Add the exact redirect URI presented by the AI platform's connector setup. Do not guess or reuse a redirect URI from another integration.
-3. Copy the generated **Client ID**.
-4. In Supabase SQL Editor, allow-list that client ID and the exact MCP endpoint:
+1. Enable Dynamic Client Registration in Supabase as described above.
+2. When ChatGPT starts the connection, Supabase registers its OAuth client and redirect URI.
+3. Supabase redirects the user to `https://misma.onrender.com/oauth/consent` with an `authorization_id`.
+4. The signed-in user reviews the requesting app and explicitly approves or denies access.
+5. On approval, the Misma consent page records that OAuth client ID against the exact configured MCP resource URL. The Supabase token hook then adds the resource, audience and read-only claims.
+6. The MCP server rejects tokens whose issuer, subject, client ID, audience, resource or read-only claim does not match.
 
-```sql
-insert into public.misma_mcp_oauth_clients (client_id, resource, label)
-values (
-  'PASTE_THE_OAUTH_CLIENT_ID_HERE',
-  'https://misma-mcp.onrender.com/mcp',
-  'ChatGPT Misma connector'
-)
-on conflict (client_id) do update
-set resource = excluded.resource,
-    label = excluded.label;
-```
-
-Use the same allow-list process for a separately registered Claude client. The resource URL must match `MCP_ENDPOINT_URL` character-for-character.
-
-The consent page calls `misma_allow_mcp_oauth_client` with the OAuth client's ID and the configured MCP resource URL immediately before approval. The access-token hook then adds the resource, audience and read-only claims. The MCP service rejects tokens with a different issuer, subject, client ID, audience or resource, or without the read-only claim.
+The `NEXT_PUBLIC_MISMA_MCP_ENDPOINT_URL` value in the main Misma Render service must exactly match `MCP_ENDPOINT_URL` in the MCP Render service, including `/mcp`.
 
 ### 5. Connect from ChatGPT
 
@@ -140,7 +130,7 @@ For public directory distribution, complete OpenAI's separate app review and pub
 - The same OAuth access token is forwarded to Supabase PostgREST, so RLS applies as the connected user.
 - The server never uses a service-role key.
 - Workspace IDs are checked against `workspace_members` for every workspace-scoped tool.
-- OAuth client tokens are made read-only at the database RLS layer, not merely by hiding write tools from the MCP client.
+- Only OAuth tokens carrying the Misma-specific `misma_mcp_read_only=true` claim are made read-only by restrictive database RLS policies; normal dashboard sessions and unrelated OAuth clients retain their existing policies.
 - Product results are restricted to `website_content_items.source_verified = true`.
 - Knowledge results are restricted to approved lessons and approved knowledge entries.
 - Do not enable write tools until a separate permission model, consent copy, audit trail and explicit RLS rules are designed and tested.
