@@ -20,7 +20,7 @@ import { isAuthorizedMismaMcpToken, readScopes, type MismaMcpClaims } from "./se
 
 const SUPABASE_URL = withoutTrailingSlash(requiredEnv("SUPABASE_URL"));
 const SUPABASE_PUBLISHABLE_KEY = requiredEnv("SUPABASE_PUBLISHABLE_KEY");
-const SUPABASE_AUTH_ISSUER = (
+const SUPABASE_AUTH_ISSUER = withoutTrailingSlash(
   process.env.SUPABASE_AUTH_ISSUER || SUPABASE_URL + "/auth/v1"
 );
 const MCP_ENDPOINT_URL = new URL(requiredEnv("MCP_ENDPOINT_URL"));
@@ -37,7 +37,7 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
   throw new Error("PORT must be a valid TCP port.");
 }
 
-const resourceMetadataUrl = getOAuthProtectedResourceMetadataUrl(MCP_ENDPOINT_URL);
+const resourceMetadataUrl = new URL(getOAuthProtectedResourceMetadataUrl(MCP_ENDPOINT_URL).toString());
 const authorizationServer = SUPABASE_AUTH_ISSUER;
 
 function requiredEnv(name: string): string {
