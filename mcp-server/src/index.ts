@@ -1,4 +1,3 @@
-import express from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { decodeJwt } from "jose";
 import * as z from "zod/v4";
@@ -490,7 +489,7 @@ const mcpAuth = requireBearerAuth({
 });
 const app = createMcpExpressApp({
   host: "0.0.0.0",
-  allowedHosts: [MCP_ENDPOINT_URL.host],
+  allowedHosts: [MCP_ENDPOINT_URL.hostname],
 });
 
 const protectedResourceMetadata = {
