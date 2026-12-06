@@ -101,4 +101,26 @@ test("MCP HTTP resource challenges unauthenticated clients and publishes CORS-en
   assert.match(challenge, /resource_metadata=/);
   assert.match(challenge, /oauth-protected-resource\/mcp/);
   assert.equal(unauthenticated.headers.get("access-control-allow-origin"), origin);
+
+  const invalidToken = await fetch(endpoint + "/mcp", {
+    method: "POST",
+    headers: {
+      Accept: "application/json, text/event-stream",
+      "Content-Type": "application/json",
+      Authorization: "Bearer not-a-valid-jwt",
+      Origin: origin,
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-11-25",
+        capabilities: {},
+        clientInfo: { name: "misma-invalid-token-test", version: "1.0.0" },
+      },
+    }),
+  });
+  assert.equal(invalidToken.status, 401);
+  assert.match(invalidToken.headers.get("www-authenticate") ?? "", /invalid_token/);
 });
