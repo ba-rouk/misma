@@ -4,7 +4,6 @@ import { decodeJwt } from "jose";
 import * as z from "zod/v4";
 import {
   createMcpHandler,
-  getOAuthProtectedResourceMetadataUrl,
   McpServer,
   OAuthError,
   OAuthErrorCode,
@@ -12,6 +11,7 @@ import {
 } from "@modelcontextprotocol/server";
 import {
   createMcpExpressApp,
+  getOAuthProtectedResourceMetadataUrl,
   requireBearerAuth,
   type OAuthTokenVerifier,
 } from "@modelcontextprotocol/express";
@@ -97,6 +97,14 @@ const verifier: OAuthTokenVerifier = {
         extra: {
           userId: data.user.id,
           email: data.user.email ?? null,
+          name: typeof data.user.user_metadata?.full_name === "string"
+            ? data.user.user_metadata.full_name
+            : typeof data.user.user_metadata?.name === "string"
+              ? data.user.user_metadata.name
+              : null,
+          nickname: typeof data.user.user_metadata?.username === "string"
+            ? data.user.user_metadata.username
+            : null,
         },
       };
     } catch {
@@ -169,6 +177,41 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
     if (memberships.length === 1) return memberships[0];
     throw new Error("This account belongs to multiple workspaces. Supply workspace_id to select one.");
   }
+
+  server.registerTool(
+    "misma_get_profile",
+    {
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      description: "Return the single Misma account represented by the validated connection. The ID is stable across reconnects and does not expose another account.",
+      inputSchema: z.object({}),
+      outputSchema: z.object({
+        id: z.string().min(1),
+        name: z.string().optional(),
+        nickname: z.string().optional(),
+      }).strict(),
+      _meta: {
+        securitySchemes: [{ type: "oauth2", scopes: ["openid", "profile"] }],
+        "openai/profile": true,
+      },
+    },
+    async () => {
+      const profile: { id: string; name?: string; nickname?: string } = {
+        id: userId,
+      };
+      const name = authInfo.extra?.name;
+      const nickname = authInfo.extra?.nickname;
+      if (typeof name === "string" && name.trim()) profile.name = name.trim();
+      if (typeof nickname === "string" && nickname.trim()) profile.nickname = nickname.trim();
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(profile) }],
+        structuredContent: profile,
+      };
+    },
+  );
 
   server.registerTool(
     "misma_list_workspaces",
