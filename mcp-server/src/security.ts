@@ -5,6 +5,7 @@ export interface MismaMcpClaims {
   exp?: unknown;
   client_id?: unknown;
   resource?: unknown;
+  aud?: unknown;
   misma_mcp_read_only?: unknown;
   scope?: unknown;
   scopes?: unknown;
@@ -23,7 +24,14 @@ export function isAuthorizedMismaMcpToken(
   const now = expected.nowSeconds ?? Math.floor(Date.now() / 1000);
   const expiry = typeof claims.exp === "number" ? claims.exp : Number.NaN;
 
+  const audiences = Array.isArray(claims.aud)
+    ? claims.aud
+    : typeof claims.aud === "string"
+      ? [claims.aud]
+      : [];
+
   return (
+    audiences.includes(expected.resource) &&
     claims.iss === expected.issuer &&
     typeof claims.sub === "string" &&
     claims.sub.length > 0 &&
