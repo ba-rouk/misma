@@ -138,18 +138,6 @@ function toolError(message: string) {
   };
 }
 
-function authenticationRequiredToolError() {
-  return {
-    isError: true,
-    content: [{ type: "text" as const, text: "Connect your Misma account to use this tool." }],
-    _meta: {
-      "mcp/www_authenticate": [
-        `Bearer resource_metadata="${resourceMetadataUrl.toString()}", error="invalid_token", error_description="Connect your Misma account to continue."`,
-      ],
-    },
-  };
-}
-
 function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
   const userId = authInfo?.extra?.userId;
   // An unauthenticated client may discover tool schemas, but no handler returns
@@ -193,7 +181,7 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
       inputSchema: z.object({}),
     },
     async () => {
-      if (!db || typeof userId !== "string") return authenticationRequiredToolError();
+      if (!db || typeof userId !== "string") return toolError("Misma authentication context is missing.");
       try {
         const ids = await memberWorkspaceIds();
         if (!ids.length) return jsonText({ workspaces: [] });
@@ -220,7 +208,7 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
       }),
     },
     async ({ workspace_id }) => {
-      if (!db || typeof userId !== "string") return authenticationRequiredToolError();
+      if (!db || typeof userId !== "string") return toolError("Misma authentication context is missing.");
       try {
         const workspaceId = await resolveWorkspace(workspace_id);
         const { data, error } = await db
@@ -251,7 +239,7 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
       }),
     },
     async ({ query, workspace_id, room_key }) => {
-      if (!db || typeof userId !== "string") return authenticationRequiredToolError();
+      if (!db || typeof userId !== "string") return toolError("Misma authentication context is missing.");
       try {
         const workspaceId = await resolveWorkspace(workspace_id);
         const term = query.trim();
@@ -325,7 +313,7 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
       }),
     },
     async ({ query, workspace_id }) => {
-      if (!db || typeof userId !== "string") return authenticationRequiredToolError();
+      if (!db || typeof userId !== "string") return toolError("Misma authentication context is missing.");
       try {
         const workspaceId = await resolveWorkspace(workspace_id);
         const { data, error } = await db
@@ -360,7 +348,7 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
       }),
     },
     async ({ product_name, workspace_id }) => {
-      if (!db || typeof userId !== "string") return authenticationRequiredToolError();
+      if (!db || typeof userId !== "string") return toolError("Misma authentication context is missing.");
       try {
         const workspaceId = await resolveWorkspace(workspace_id);
         const { data, error } = await db
@@ -395,7 +383,7 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
       }),
     },
     async ({ query, workspace_id }) => {
-      if (!db || typeof userId !== "string") return authenticationRequiredToolError();
+      if (!db || typeof userId !== "string") return toolError("Misma authentication context is missing.");
       try {
         const workspaceId = await resolveWorkspace(workspace_id);
         const { data, error } = await db
@@ -430,7 +418,7 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
       }),
     },
     async ({ query, workspace_id }) => {
-      if (!db || typeof userId !== "string") return authenticationRequiredToolError();
+      if (!db || typeof userId !== "string") return toolError("Misma authentication context is missing.");
       try {
         const workspaceId = await resolveWorkspace(workspace_id);
         const { data, error } = await db
@@ -468,10 +456,44 @@ const app = createMcpExpressApp({
   allowedHosts: [MCP_ENDPOINT_URL.hostname],
 });
 
+// Browser-based MCP clients must present an explicitly allowed Origin. Native
+// and server-to-server clients without an Origin header remain supported.
+const allowedOrigins = new Set(
+  (process.env.MCP_ALLOWED_ORIGINS ||
+    "https://misma.onrender.com,http://127.0.0.1:6274,http://localhost:6274")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+);
+const corsMiddleware: RequestHandler = (request, response, next) => {
+  const origin = request.headers.origin;
+  if (origin) {
+    if (!allowedOrigins.has(origin)) {
+      response.status(403).json({ error: "Origin not allowed." });
+      return;
+    }
+    response.setHeader("Access-Control-Allow-Origin", origin);
+    response.setHeader("Vary", "Origin");
+  }
+  response.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+  response.setHeader(
+    "Access-Control-Allow-Headers",
+    "Accept, Authorization, Content-Type, Mcp-Session-Id, MCP-Protocol-Version",
+  );
+  response.setHeader("Access-Control-Expose-Headers", "WWW-Authenticate, Mcp-Session-Id");
+  if (request.method === "OPTIONS") {
+    response.status(204).end();
+    return;
+  }
+  next();
+};
+app.use(corsMiddleware);
+
 const protectedResourceMetadata = {
   resource: MCP_RESOURCE_URL,
   authorization_servers: [authorizationServer],
   scopes_supported: ["openid", "profile", "email"],
+  bearer_methods_supported: ["header"],
 };
 
 app.get(resourceMetadataUrl.pathname, (_request, response) => {
@@ -490,16 +512,10 @@ app.get("/health", (_request, response) => {
 });
 
 const mcpNodeHandler = toNodeHandler(createMcpHandler(serverForRequest));
-const optionalMcpAuth: RequestHandler = (request, response, next) => {
-  // Let tools/list run before linking so ChatGPT can discover per-tool OAuth
-  // securitySchemes. Protected tool calls return mcp/www_authenticate metadata.
-  if (!request.headers.authorization) {
-    next();
-    return;
-  }
-  mcpAuth(request, response, next);
-};
-app.all("/mcp", optionalMcpAuth, (request, response) => {
+// The entire MCP resource is protected, including initialize and tools/list.
+// Missing or invalid bearer tokens receive the HTTP 401 challenge that starts
+// the OAuth authorization flow in MCP clients.
+app.all("/mcp", mcpAuth, (request, response) => {
   void mcpNodeHandler(request, response, request.body);
 });
 
