@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { RequestHandler } from "express";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import * as z from "zod/v4";
 import {
@@ -137,15 +138,23 @@ function toolError(message: string) {
   };
 }
 
+function authenticationRequiredToolError() {
+  return {
+    isError: true,
+    content: [{ type: "text" as const, text: "Connect your Misma account to use this tool." }],
+    _meta: {
+      "mcp/www_authenticate": [
+        `Bearer resource_metadata="${resourceMetadataUrl.toString()}", error="invalid_token", error_description="Connect your Misma account to continue."`,
+      ],
+    },
+  };
+}
+
 function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
   const userId = authInfo?.extra?.userId;
-  if (!authInfo?.token || typeof userId !== "string") {
-    throw new OAuthError(OAuthErrorCode.InvalidToken, "Misma authentication is required.");
-  }
-
-  // Use the caller's OAuth token for every database operation. RLS therefore
-  // sees the real Misma user and the OAuth client_id; no service-role key exists here.
-  const db = userScopedSupabase(authInfo.token);
+  // An unauthenticated client may discover tool schemas, but no handler returns
+  // user data unless the request passed the OAuth bearer-token verifier.
+  const db = authInfo?.token ? userScopedSupabase(authInfo.token) : null;
   const server = new McpServer({ name: "misma", version: "0.1.0" });
 
   async function memberWorkspaceIds(): Promise<string[]> {
@@ -181,6 +190,7 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
       inputSchema: z.object({}),
     },
     async () => {
+      if (!db || typeof userId !== "string") return authenticationRequiredToolError();
       try {
         const ids = await memberWorkspaceIds();
         if (!ids.length) return jsonText({ workspaces: [] });
@@ -207,6 +217,7 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
       }),
     },
     async ({ workspace_id }) => {
+      if (!db || typeof userId !== "string") return authenticationRequiredToolError();
       try {
         const workspaceId = await resolveWorkspace(workspace_id);
         const { data, error } = await db
@@ -237,6 +248,7 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
       }),
     },
     async ({ query, workspace_id, room_key }) => {
+      if (!db || typeof userId !== "string") return authenticationRequiredToolError();
       try {
         const workspaceId = await resolveWorkspace(workspace_id);
         const term = query.trim();
@@ -310,6 +322,7 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
       }),
     },
     async ({ query, workspace_id }) => {
+      if (!db || typeof userId !== "string") return authenticationRequiredToolError();
       try {
         const workspaceId = await resolveWorkspace(workspace_id);
         const { data, error } = await db
@@ -344,6 +357,7 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
       }),
     },
     async ({ product_name, workspace_id }) => {
+      if (!db || typeof userId !== "string") return authenticationRequiredToolError();
       try {
         const workspaceId = await resolveWorkspace(workspace_id);
         const { data, error } = await db
@@ -378,6 +392,7 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
       }),
     },
     async ({ query, workspace_id }) => {
+      if (!db || typeof userId !== "string") return authenticationRequiredToolError();
       try {
         const workspaceId = await resolveWorkspace(workspace_id);
         const { data, error } = await db
@@ -412,6 +427,7 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
       }),
     },
     async ({ query, workspace_id }) => {
+      if (!db || typeof userId !== "string") return authenticationRequiredToolError();
       try {
         const workspaceId = await resolveWorkspace(workspace_id);
         const { data, error } = await db
@@ -440,7 +456,7 @@ function serverForRequest({ authInfo }: { authInfo?: AuthInfo }): McpServer {
 
 const mcpAuth = requireBearerAuth({
   verifier,
-  requiredScopes: [],
+  requiredScopes: ["openid", "profile"],
   resourceMetadataUrl: resourceMetadataUrl.toString(),
   expectedResource: MCP_ENDPOINT_URL,
 });
@@ -471,7 +487,16 @@ app.get("/health", (_request, response) => {
 });
 
 const mcpNodeHandler = toNodeHandler(createMcpHandler(serverForRequest));
-app.all("/mcp", mcpAuth, (request, response) => {
+const optionalMcpAuth: RequestHandler = (request, response, next) => {
+  // Let tools/list run before linking so ChatGPT can discover per-tool OAuth
+  // securitySchemes. Protected tool calls return mcp/www_authenticate metadata.
+  if (!request.headers.authorization) {
+    next();
+    return;
+  }
+  mcpAuth(request, response, next);
+};
+app.all("/mcp", optionalMcpAuth, (request, response) => {
   void mcpNodeHandler(request, response, request.body);
 });
 
