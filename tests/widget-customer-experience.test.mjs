@@ -49,15 +49,17 @@ test("vehicle structured data retains verified product attributes", async () => 
   assert.match(edge, /Condition: " \+ condition/);
 });
 
-test("generic product discovery queries are not rejected for having only stop words", async () => {
+test("generic product discovery queries retain verified first-party matches", async () => {
   const edge = await read("../supabase/functions/misma-widget/index.ts");
   const start = edge.indexOf("async function findWebsiteRecommendations(");
-  const end = edge.indexOf("\nfunction detectWebsitePlatform", start);
+  const end = edge.indexOf("\\nfunction detectWebsitePlatform", start);
   assert.ok(start >= 0 && end > start, "findWebsiteRecommendations should exist");
   const finder = edge.slice(start, end);
 
-  assert.match(finder, /if \(!terms\.length && !browseIntent\) return \[\]/);
-  assert.match(finder, /preferredTypes\.has\(item\.type\)/);
-  assert.match(finder, /item\.score>0\|\|browseIntent/);
-  assert.match(finder, /\.eq\("source_verified",true\)/);
+  assert.match(finder, /if \\(!terms\\.length && !browseIntent\\) return \\[\\]/);
+  assert.match(finder, /preferredTypes = productIntent/);
+  assert.match(finder, /item\\.score > 0 \\|\\| browseIntent/);
+  assert.match(finder, /\\.eq\\("source_verified", true\\)/);
+  assert.match(finder, /\\.eq\\("website_id", websiteId\\)/);
+  assert.match(finder, /\\.limit\\(300\\)/);
 });
