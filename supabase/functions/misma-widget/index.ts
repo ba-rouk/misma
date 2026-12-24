@@ -517,8 +517,8 @@ async function answerCustomer(db: Db, workspaceId: string, message: string, voic
       "These matches come from verified structured metadata or the live rendered content of the connected first-party website. Do not alter their names, prices, available attributes, images or links."
     ] : []),
     ...(productQuestion ? [
-      "PRODUCT DISCOVERY: Product cards are supplied separately from the text reply. Show the requested number when explicitly specified, all available image-backed matches when the visitor asks for all, and default to three when no number is specified. Keep text short and clear. Never print a CARDS line, product IDs, invented product details, or listings absent from the verified matches.",
-      ...(recommendations.length ? [] : ["No verified image-backed product listings matched this request. Say so clearly and suggest the closest available alternative only when one is present in the verified business context. Do not invent product names, photos or prices."])
+      "PRODUCT DISCOVERY: The widget is rendering " + recommendations.length + " verified image-backed product cards for this request. Acknowledge the number actually available, not a larger requested number. Cards are supplied separately from the text reply. Show all available image-backed matches when the visitor asks for all, and default to three when no number is specified. Keep text short and clear. Never print a CARDS line, product IDs, invented product details, or listings absent from the verified matches.",
+      ...(recommendations.length ? [] : ["No verified image-backed product listings matched this request. Say so clearly. Do not invent or name a closest option when no image-backed alternative is available; suggest contacting the business or browsing its catalogue."])
     ] : []),
     ...(mediaQuestion ? [
       "MEDIA DISCOVERY: Keep the text reply to one short sentence because the cards below show photos, posters or video previews from this website. Suggest browsing the gallery/media sections or asking for a genre, title or category.",
@@ -1095,7 +1095,7 @@ async function findWebsiteRecommendations(db: Db, workspaceId: string, websiteId
     "some","about","what","which","where","best","please","have","has","does","there","into","price","prices",
     "product","products","item","items","buy","purchase","order","here","website","site","menu","catalog","catalogue",
     "shop","shopping","store","recommend","recommendations","suggest","suggestions","available","sell","selling",
-    "other","more","options","top","good","popular","get","on","movie","movies","film","films","video","videos","gallery","galleries","image","images","picture","pictures","photo","photos","media","poster","trailers","trailer","watch","view","latest","new","uploaded",
+    "other","more","options","top","good","popular","get","on","movie","movies","film","films","video","videos","gallery","galleries","image","images","picture","pictures","photo","photos","media","poster","trailers","trailer","watch","view","latest","uploaded",
     "under","below","less","than","no","up","to","maximum","max","within","budget","of","rwf","frw","usd","eur","kes","ugx","tzs","gbp","cad","aud",
     "year","condition","category","model","brand","a","an","all","every","matching","different","vehicle","vehicles","car","cars","automobile","automobiles",
     "one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen","twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety","hundred","dozen","couple","pair","few"
