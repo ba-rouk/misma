@@ -21,30 +21,45 @@ test("customer widget history polling preserves the reader's position", async ()
   assert.match(runtime, /data\.aiMessageId/);
 });
 
-test("customer widget shows up to three compact image-backed product cards", async () => {
+test("customer product recommendations use requested counts and a single horizontal carousel", async () => {
   const runtime = await read("../src/assets/misma-widget-runtime.js");
   const edge = await read("../supabase/functions/misma-widget/index.ts");
 
-  assert.match(runtime, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
-  assert.match(runtime, /Recommended from this website/);
+  assert.match(runtime, /misma-recommendations-track/);
+  assert.match(runtime, /flex-flow:row nowrap/);
+  assert.match(runtime, /items\.forEach\(function\(item\)/);
+  assert.doesNotMatch(runtime, /items\.slice\(0,3\)/);
   assert.match(runtime, /Price on request/);
-  assert.match(runtime, /items\.slice\(0,3\)/);
-  assert.match(edge, /function isWebsiteProductIntent\(message: string\): boolean/);
-  assert.match(edge, /const preferredTypes = productIntent && !mediaIntent/);
-  assert.match(edge, /item\.score>0\|\|browseIntent/);
-  assert.match(edge, /\.slice\(0,3\)\.map\(\(item\)=>/);
+  assert.match(runtime, /addFact\("Condition"/);
+  assert.match(edge, /function requestedProductCount\(message: string\): number/);
+  assert.match(edge, /\.slice\(0, requestedCount\)/);
+  assert.match(edge, /function parseProductBudget\(message: string\): ParsedProductPrice \| null/);
+  assert.match(edge, /function extractRecommendationFacts\(/);
+  assert.match(edge, /function isSafeRecommendationImage\(/);
+  assert.match(edge, /source_verified",\s*true/);
   assert.match(edge, /PRODUCT DISCOVERY:/);
+  assert.match(edge, /Never print a CARDS line/);
 });
 
-test("generic product discovery queries are not rejected for having only stop words", async () => {
+test("vehicle structured data retains verified product attributes", async () => {
+  const edge = await read("../supabase/functions/misma-widget/index.ts");
+  assert.match(edge, /Brand: " \+ brand/);
+  assert.match(edge, /Model: " \+ model/);
+  assert.match(edge, /Year: " \+ year/);
+  assert.match(edge, /Condition: " \+ condition/);
+});
+
+test("generic product discovery queries retain verified first-party matches", async () => {
   const edge = await read("../supabase/functions/misma-widget/index.ts");
   const start = edge.indexOf("async function findWebsiteRecommendations(");
-  const end = edge.indexOf("\nfunction detectWebsitePlatform", start);
+  const end = edge.indexOf("function detectWebsitePlatform", start);
   assert.ok(start >= 0 && end > start, "findWebsiteRecommendations should exist");
   const finder = edge.slice(start, end);
 
-  assert.match(finder, /if \(!terms\.length && !browseIntent\) return \[\]/);
-  assert.match(finder, /preferredTypes\.has\(item\.type\)/);
-  assert.match(finder, /item\.score>0\|\|browseIntent/);
-  assert.match(finder, /\.eq\("source_verified",true\)/);
+  assert.ok(finder.includes("if (!terms.length && !browseIntent) return [];"));
+  assert.ok(finder.includes("preferredTypes.has(item.type)"));
+  assert.ok(finder.includes("item.score > 0 || browseIntent"));
+  assert.ok(finder.includes('.eq("source_verified",true)'));
+  assert.ok(finder.includes('.eq("website_id",websiteId)'));
+  assert.ok(finder.includes(".limit(300)"));
 });
