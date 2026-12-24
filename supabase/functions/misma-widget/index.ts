@@ -493,6 +493,7 @@ async function answerCustomer(db: Db, workspaceId: string, message: string, voic
     "You are Misma, the business's website and messaging assistant.",
     "PLATFORM IDENTITY: If asked which model or knowledge model powers Misma, say that Misma uses Core.01. If asked who created, built, or developed Misma itself, answer: Misma was created by Misma Corporation. Do not attribute Misma's creation to the connected business; use supplied business facts only for questions about that business.",
     "Answer clearly and naturally. Use only the business facts supplied below for business-specific claims.",
+    "CUSTOMER READABILITY: Keep answers concise and easy to scan. Use a short title when useful, put one fact per line when listing facts, leave a blank line between distinct sections, and reply in the visitor's language unless they ask otherwise. Do not use Markdown formatting or expose internal IDs or metadata.",
     "For website conversations, identify the connected business using website.businessName and website.websiteUrl. Treat scannedWebsitePages as first-party source material from that exact connected website; use their titles, URLs and visible page content to answer questions even when AI-extracted FAQs are not yet available. Do not confuse Misma with the connected business. If asked where the information came from, name the business and provide its website URL.",
     "Never invent prices, stock, availability, delivery promises, policies, contacts, or order details.",
     "When a business fact is missing, say so and offer a human handoff.",
@@ -511,10 +512,13 @@ async function answerCustomer(db: Db, workspaceId: string, message: string, voic
       "LIVE SEARCH RESULTS: " + JSON.stringify(liveSearch.results),
     ] : []),
     "Business context: " + JSON.stringify(context),
-    ...(recommendations.length ? ["VERIFIED WEBSITE CONTENT MATCHES: " + JSON.stringify(recommendations), "These matches come from verified structured metadata or the live rendered content of the connected first-party website. Do not alter their names, prices, images or links."] : []),
+    ...(recommendations.length ? [
+      "VERIFIED WEBSITE CONTENT MATCHES: " + JSON.stringify(recommendations.map(({ id: _id, ...item }) => item)),
+      "These matches come from verified structured metadata or the live rendered content of the connected first-party website. Do not alter their names, prices, available attributes, images or links."
+    ] : []),
     ...(productQuestion ? [
-      "PRODUCT DISCOVERY: Keep the text reply to one short sentence because the product cards below show published product photos, names and prices. Suggest that the visitor browse the website menu/categories or ask for another category to see more options.",
-      ...(recommendations.length ? [] : ["No verified image-backed product listings were found in the current website content index. Suggest browsing the published menu/categories or contacting the business. Do not invent product names, photos or prices."])
+      "PRODUCT DISCOVERY: Product cards are supplied separately from the text reply. Show the requested number when explicitly specified, all available image-backed matches when the visitor asks for all, and default to three when no number is specified. Keep text short and clear. Never print a CARDS line, product IDs, invented product details, or listings absent from the verified matches.",
+      ...(recommendations.length ? [] : ["No verified image-backed product listings matched this request. Say so clearly and suggest the closest available alternative only when one is present in the verified business context. Do not invent product names, photos or prices."])
     ] : []),
     ...(mediaQuestion ? [
       "MEDIA DISCOVERY: Keep the text reply to one short sentence because the cards below show photos, posters or video previews from this website. Suggest browsing the gallery/media sections or asking for a genre, title or category.",
@@ -892,7 +896,31 @@ function extractStructuredContent(html: string, pageUrl: string): AnyRecord[] {
     const type = types.map((v) => String(v || "").split("/").pop()?.toLowerCase() || "").map((v) => typeMap[v]).find(Boolean);
     const name = safeString(node.name || node.headline, 240);
     if (!type || name.length < 2) continue;
-    const description = safeString(node.description || node.abstract, 1800);
+    const baseDescription = safeString(node.description || node.abstract, 1450);
+    const structuredName = (value: unknown): string => {
+      const item = Array.isArray(value) ? value[0] : value;
+      if (typeof item === "string") return safeString(item, 140);
+      return isRecord(item) ? safeString(item.name || item.value || item["@id"], 140) : "";
+    };
+    const brand = structuredName(node.brand || node.manufacturer);
+    const model = structuredName(node.model);
+    const category = structuredName(node.category);
+    const yearValue = [node.vehicleModelDate, node.modelDate, node.productionDate, node.releaseDate, node.dateCreated]
+      .map((value) => safeString(value, 40))
+      .find((value) => /\b(?:19|20)\d{2}\b/.test(value)) || "";
+    const year = yearValue.match(/\b(?:19|20)\d{2}\b/)?.[0] || "";
+    const conditionSource = structuredName(node.itemCondition);
+    const condition = /used/i.test(conditionSource) ? "Used"
+      : /refurbished/i.test(conditionSource) ? "Refurbished"
+        : /new/i.test(conditionSource) ? "New" : conditionSource;
+    const attributes = [
+      brand ? "Brand: " + brand : "",
+      model ? "Model: " + model : "",
+      category ? "Category: " + category : "",
+      year ? "Year: " + year : "",
+      condition ? "Condition: " + condition : "",
+    ].filter(Boolean).join(" | ");
+    const description = [baseDescription, attributes].filter(Boolean).join(" | ").slice(0, 1800);
     const imageValue = Array.isArray(node.image) ? node.image[0] : node.image;
     const imageCandidate = typeof imageValue === "string" ? imageValue : isRecord(imageValue) ? imageValue.url || imageValue.contentUrl : "";
     const imageUrl = safeHttps(imageCandidate, pageUrl, false);
@@ -932,10 +960,117 @@ async function persistStructuredContent(db: Db, website: AnyRecord, pages: AnyRe
   return rows.length;
 }
 
+const PRODUCT_COUNT_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
+  sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
+  thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+
+function parseProductQuantity(value: string): number {
+  const normalized = value.toLowerCase().replace(/-/g, " ").trim();
+  const special: Record<string, number> = {
+    "a couple": 2, "a pair": 2, "a few": 3, "a dozen": 12,
+  };
+  if (special[normalized]) return special[normalized];
+  if (/^\d{1,3}$/.test(normalized)) return Number(normalized);
+  const words = normalized.split(/\s+/);
+  if (words.length === 2 && PRODUCT_COUNT_WORDS[words[0]] && PRODUCT_COUNT_WORDS[words[1]] &&
+      PRODUCT_COUNT_WORDS[words[0]] >= 20 && PRODUCT_COUNT_WORDS[words[1]] < 10) {
+    return PRODUCT_COUNT_WORDS[words[0]] + PRODUCT_COUNT_WORDS[words[1]];
+  }
+  return words.length === 1 ? (PRODUCT_COUNT_WORDS[words[0]] || 0) : 0;
+}
+
+function requestedProductCount(message: string): number {
+  const text = message.toLowerCase();
+  if (/\b(?:all|every)\b.{0,50}\b(?:products?|items?|vehicles?|cars?|suvs?|trucks?|sedans?|vans?|listings?|options?)\b/i.test(text)) {
+    return 300;
+  }
+
+  const quantity = "(?:\\d{1,3}|a couple|a pair|a few|a dozen|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)";
+  const units = "(?:products?|items?|vehicles?|cars?|automobiles?|suvs?|crossovers?|trucks?|pickups?|sedans?|vans?|motorcycles?|bikes?|options?|listings?|models?)";
+  const countWithUnit = text.match(new RegExp("\\b(" + quantity + ")\\s+(?:(?:of|your|the|matching|available|different|best|top|used|new)\\s+)*" + units + "\\b", "i"));
+  let requested = countWithUnit ? parseProductQuantity(countWithUnit[1]) : 0;
+
+  if (!requested) {
+    const countAfterVerb = text.match(new RegExp("\\b(?:show|list|find|recommend|display|give|send|return)\\s+(?:me\\s+)?(" + quantity + ")\\b", "i"));
+    if (countAfterVerb) requested = parseProductQuantity(countAfterVerb[1]);
+  }
+  if (!requested || requested < 1 || requested > 1000) return 3;
+  return Math.min(300, Math.floor(requested));
+}
+
+type ParsedProductPrice = { amount: number; currency: string };
+
+function normalizeProductCurrency(value: string): string {
+  const currency = value.toUpperCase();
+  return currency === "FRW" ? "RWF" : currency;
+}
+
+function productPriceMultiplier(value: string): number {
+  const suffix = value.toLowerCase();
+  if (suffix === "k") return 1_000;
+  if (suffix === "m" || suffix === "million") return 1_000_000;
+  if (suffix === "billion") return 1_000_000_000;
+  return 1;
+}
+
+function parseProductPrice(value: string): ParsedProductPrice | null {
+  const match = value.match(/(?:(RWF|FRW|USD|EUR|KES|UGX|TZS|GBP|CAD|AUD)\s*)?([\d][\d,]*(?:\.\d+)?)\s*(k|m|million|billion)?\s*(RWF|FRW|USD|EUR|KES|UGX|TZS|GBP|CAD|AUD)?/i);
+  if (!match) return null;
+  const amount = Number(match[2].replace(/,/g, "")) * productPriceMultiplier(match[3] || "");
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  return { amount, currency: normalizeProductCurrency(match[1] || match[4] || "") };
+}
+
+function parseProductBudget(message: string): ParsedProductPrice | null {
+  const match = message.match(/\b(?:under|below|less\s+than|no\s+more\s+than|at\s+most|up\s+to|maximum|max|within|budget(?:\s+of)?)\s+(?:(RWF|FRW|USD|EUR|KES|UGX|TZS|GBP|CAD|AUD)\s*)?([\d][\d,]*(?:\.\d+)?)\s*(k|m|million|billion)?\s*(RWF|FRW|USD|EUR|KES|UGX|TZS|GBP|CAD|AUD)?\b/i);
+  if (!match) return null;
+  const amount = Number(match[2].replace(/,/g, "")) * productPriceMultiplier(match[3] || "");
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  return { amount, currency: normalizeProductCurrency(match[1] || match[4] || "") };
+}
+
+function extractRecommendationFacts(description: string): {
+  year: string;
+  condition: string;
+  brand: string;
+  model: string;
+  category: string;
+} {
+  const text = safeString(description, 1800);
+  const labelled = (name: string): string => {
+    const match = text.match(new RegExp("(?:^|[|;\\n])\\s*" + name + "\\s*:\\s*([^|;\\n]{1,120})", "i"));
+    return match ? match[1].trim() : "";
+  };
+  const labelledYear = labelled("year") || labelled("model year");
+  const yearMatch = labelledYear.match(/\b(?:19|20)\d{2}\b/) || text.match(/\b(?:19|20)\d{2}\b/);
+  const conditionMatch = text.match(/\b(certified\s+pre[- ]owned|pre[- ]owned|second[- ]hand|refurbished|brand[- ]new|new|used)\b/i);
+  return {
+    year: yearMatch ? yearMatch[0] : "",
+    condition: conditionMatch ? conditionMatch[0].replace(/\s+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) : "",
+    brand: labelled("brand"),
+    model: labelled("model"),
+    category: labelled("category"),
+  };
+}
+
+function isSafeRecommendationImage(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return false;
+    const path = decodeURIComponent(parsed.pathname);
+    return !/(?:^|[\\/_-])(?:logo|banner|favicon|sprite|placeholder|site[-_]?icon|header[-_]?image)(?=$|[\\/_.-])/i.test(path);
+  } catch {
+    return false;
+  }
+}
+
 function isWebsiteProductIntent(message: string): boolean {
   const text = message.toLowerCase();
-  return /\b(?:products?|items?|menu|catalog(?:ue)?|shop(?:ping)?|store)\b/.test(text) ||
-    /\b(?:what do you sell|what can i buy|what can i order|what'?s available|what is available|recommend(?: me)? (?:some )?(?:products?|items?)|best (?:products?|items?|things to buy)|show (?:me )?(?:your )?(?:products?|items?|menu))\b/.test(text) ||
+  return /\b(?:products?|items?|menu|catalog(?:ue)?|shop(?:ping)?|store|vehicles?|cars?|automobiles?|suvs?|crossovers?|trucks?|pickups?|sedans?|vans?|motorcycles?|bikes?)\b/.test(text) ||
+    /\b(?:what do you sell|what can i buy|what can i order|what'?s available|what is available|recommend(?: me)? (?:some )?(?:products?|items?|cars?|vehicles?)|best (?:products?|items?|things to buy|cars?|vehicles?)|show (?:me )?(?:your )?(?:products?|items?|cars?|vehicles?|menu))\b/.test(text) ||
     /\b(?:buy|purchase|order)\b.{0,50}\b(?:here|website|site|online)\b/.test(text);
 }
 function isWebsiteMediaIntent(message: string): boolean {
@@ -948,37 +1083,102 @@ async function findWebsiteRecommendations(db: Db, workspaceId: string, websiteId
   const productIntent = isWebsiteProductIntent(message);
   const mediaIntent = isWebsiteMediaIntent(message);
   const browseIntent = productIntent || mediaIntent;
-  const preferredTypes = productIntent && !mediaIntent ? new Set(["product","service"])
-    : mediaIntent && !productIntent ? new Set(["movie","video","music","post","article","event","book","recipe","course"])
-      : new Set(["product","service","movie","video","music","post","article","event","book","recipe","course"]);
+  const preferredTypes = productIntent
+    ? new Set(["product", "service"])
+    : mediaIntent
+      ? new Set(["movie", "video", "music", "post", "article", "event", "book", "recipe", "course"])
+      : new Set(["product", "service", "movie", "video", "music", "post", "article", "event", "book", "recipe", "course"]);
+  const requestedCount = productIntent && !mediaIntent ? requestedProductCount(message) : 3;
+  const budget = productIntent && !mediaIntent ? parseProductBudget(message) : null;
   const stop = new Set([
     "the","and","for","with","that","this","from","you","your","are","can","show","find","looking","want","need",
     "some","about","what","which","where","best","please","have","has","does","there","into","price","prices",
     "product","products","item","items","buy","purchase","order","here","website","site","menu","catalog","catalogue",
     "shop","shopping","store","recommend","recommendations","suggest","suggestions","available","sell","selling",
-    "other","more","options","top","good","popular","get","on","movie","movies","film","films","video","videos","gallery","galleries","image","images","picture","pictures","photo","photos","media","poster","trailers","trailer","watch","view","latest","new","uploaded"
+    "other","more","options","top","good","popular","get","on","movie","movies","film","films","video","videos","gallery","galleries","image","images","picture","pictures","photo","photos","media","poster","trailers","trailer","watch","view","latest","new","uploaded",
+    "under","below","less","than","no","up","to","maximum","max","within","budget","of","rwf","frw","usd","eur","kes","ugx","tzs","gbp","cad","aud",
+    "year","condition","category","model","brand","a","an","all","every","matching","different","vehicle","vehicles","car","cars","automobile","automobiles",
+    "one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen","twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety","hundred","dozen","couple","pair","few"
   ]);
-  const terms = Array.from(new Set(message.toLowerCase().match(/[a-z0-9][a-z0-9-]{2,}/g)||[]))
-    .filter((term)=>!stop.has(term)).slice(0,12);
+  const rawTerms = message.toLowerCase().match(/[a-z0-9][a-z0-9-]{2,}/g) || [];
+  const terms = Array.from(new Set(rawTerms
+    .filter((term) => !stop.has(term))
+    .filter((term) => !/^(?:19|20)\d{2}$/.test(term) || term.length === 4)
+    .filter((term) => !/^(?:\d+|rwf|frw|usd|eur|kes|ugx|tzs|gbp|cad|aud)$/i.test(term))
+    .map((term) => term.endsWith("s") && term.length > 3 ? term.slice(0, -1) : term))).slice(0, 24);
   if (!terms.length && !browseIntent) return [];
-  const result = await db.from("website_content_items").select("id,item_type,name,description,image_url,item_url,price_text,source_page_url")
-    .eq("workspace_id",workspaceId).eq("website_id",websiteId).eq("source_verified",true).order("updated_at",{ascending:false}).limit(300);
-  if (result.error) { console.warn("[misma-widget] Verified website recommendations unavailable:",result.error.code||"unknown"); return []; }
+
+  const result = await db.from("website_content_items")
+    .select("id,item_type,name,description,image_url,item_url,price_text,source_page_url")
+    .eq("workspace_id", workspaceId)
+    .eq("website_id", websiteId)
+    .eq("source_verified", true)
+    .order("updated_at", { ascending: false })
+    .limit(300);
+  if (result.error) {
+    console.warn("[misma-widget] Verified website recommendations unavailable:", result.error.code || "unknown");
+    return [];
+  }
+
   const uniqueRows = deduplicateWebsiteRecommendationRows(result.data || []);
-  return uniqueRows.map((row:AnyRecord)=>{
-    const name=safeString(row.name,240), imageUrl=safeString(row.image_url,2048), price=safeString(row.price_text,120);
-    const hay=[name,row.description,row.item_type].join(" ").toLowerCase();
-    const score=terms.reduce((sum,term)=>sum+(hay.includes(term)?(name.toLowerCase().includes(term)?3:1):0),0);
-    let verifiedImage=false;
-    try { const parsed=new URL(imageUrl); verifiedImage=parsed.protocol==="https:"&&!parsed.username&&!parsed.password; } catch { verifiedImage=false; }
-    return {row,score,name,imageUrl,price,verifiedImage,type:safeString(row.item_type,40)};
-  }).filter((item)=>item.verifiedImage&&preferredTypes.has(item.type)&&(item.score>0||browseIntent))
-    .sort((a,b)=>b.score-a.score||Number(b.type==="product")-Number(a.type==="product")||
-      Number(Boolean(b.price))-Number(Boolean(a.price))||a.name.localeCompare(b.name))
-    .slice(0,3).map((item)=>({
-      id:String(item.row.id),type:item.type,name:item.name,
-      description:safeString(item.row.description,500),imageUrl:item.imageUrl,
-      price:item.price,url:safeString(item.row.item_url,2048)||safeString(item.row.source_page_url,2048),
+  const matches = uniqueRows.map((row: AnyRecord) => {
+    const name = safeString(row.name, 240);
+    const description = safeString(row.description, 1800);
+    const imageUrl = safeString(row.image_url, 2048);
+    const price = safeString(row.price_text, 120);
+    const type = safeString(row.item_type, 40);
+    const hay = [name, description, type].join(" ").toLowerCase();
+    const score = terms.reduce((sum, term) => {
+      const matched = hay.includes(term);
+      return sum + (matched ? (name.toLowerCase().includes(term) ? 3 : 1) : 0);
+    }, 0);
+    const matchedTerms = terms.filter((term) => hay.includes(term));
+    const priceValue = parseProductPrice(price);
+    const facts = extractRecommendationFacts(description);
+    return {
+      row, name, description, imageUrl, price, type, score, matchedTerms, priceValue, facts,
+      verifiedImage: isSafeRecommendationImage(imageUrl),
+    };
+  }).filter((item) => item.verifiedImage && preferredTypes.has(item.type) && (item.score > 0 || browseIntent));
+
+  let selected = matches;
+  if (budget) {
+    const comparable = matches.filter((item) => item.priceValue &&
+      (!budget.currency || !item.priceValue.currency || item.priceValue.currency === budget.currency));
+    const withinBudget = comparable.filter((item) => item.priceValue!.amount <= budget.amount);
+    const aboveBudget = comparable.filter((item) => item.priceValue!.amount > budget.amount)
+      .sort((a, b) => a.priceValue!.amount - b.priceValue!.amount || b.score - a.score);
+    if (withinBudget.length) {
+      selected = withinBudget.map((item) => ({ ...item, budgetFit: "within" }));
+    } else if (aboveBudget.length) {
+      selected = aboveBudget.map((item) => ({ ...item, budgetFit: "above" }));
+    }
+  }
+
+  return selected
+    .sort((a, b) => {
+      if (budget && a.budgetFit !== b.budgetFit) return a.budgetFit === "within" ? -1 : 1;
+      return b.score - a.score ||
+        Number(b.type === "product") - Number(a.type === "product") ||
+        Number(Boolean(b.price)) - Number(Boolean(a.price)) ||
+        a.name.localeCompare(b.name);
+    })
+    .slice(0, requestedCount)
+    .map((item) => ({
+      id: String(item.row.id),
+      type: item.type,
+      name: item.name,
+      description: safeString(item.description, 500),
+      imageUrl: item.imageUrl,
+      price: item.price,
+      url: safeString(item.row.item_url, 2048) || safeString(item.row.source_page_url, 2048),
+      year: item.facts.year,
+      condition: item.facts.condition,
+      brand: item.facts.brand,
+      model: item.facts.model,
+      category: item.facts.category,
+      matchType: terms.length && item.score === 0 ? "closest" : "match",
+      budgetFit: item.budgetFit || (budget ? "unspecified" : ""),
     }));
 }
 
