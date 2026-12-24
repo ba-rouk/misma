@@ -483,7 +483,7 @@ async function loadBusinessContext(db: Db, workspaceId: string, voice = false, w
 }
 async function answerCustomer(db: Db, workspaceId: string, message: string, voice = false, websiteConnectionId?: string, roomId?: number, websiteInfo?: AnyRecord): Promise<{ answer: string; recommendations: AnyRecord[] }> {
   const productQuestion = !voice && isWebsiteProductIntent(message);
-  const mediaQuestion = !voice && isWebsiteMediaIntent(message);
+  const mediaQuestion = !voice && !productQuestion && isWebsiteMediaIntent(message);
   const liveSearchPromise = shouldSearchWeb(message) ? searchLiveWeb(message, voice) : Promise.resolve(null);
   const recommendationPromise = websiteConnectionId && !voice ? findWebsiteRecommendations(db, workspaceId, websiteConnectionId, message) : Promise.resolve([]);
   const [context, liveSearch, recommendations] = await Promise.all([
@@ -1081,7 +1081,7 @@ function isWebsiteMediaIntent(message: string): boolean {
 
 async function findWebsiteRecommendations(db: Db, workspaceId: string, websiteId: string, message: string): Promise<AnyRecord[]> {
   const productIntent = isWebsiteProductIntent(message);
-  const mediaIntent = isWebsiteMediaIntent(message);
+  const mediaIntent = !productIntent && isWebsiteMediaIntent(message);
   const browseIntent = productIntent || mediaIntent;
   const preferredTypes = productIntent
     ? new Set(["product", "service"])
