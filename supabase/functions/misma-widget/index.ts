@@ -1083,11 +1083,9 @@ async function findWebsiteRecommendations(db: Db, workspaceId: string, websiteId
   const productIntent = isWebsiteProductIntent(message);
   const mediaIntent = !productIntent && isWebsiteMediaIntent(message);
   const browseIntent = productIntent || mediaIntent;
-  const preferredTypes = productIntent
-    ? new Set(["product", "service"])
-    : mediaIntent
-      ? new Set(["movie", "video", "music", "post", "article", "event", "book", "recipe", "course"])
-      : new Set(["product", "service", "movie", "video", "music", "post", "article", "event", "book", "recipe", "course"]);
+  const preferredTypes = productIntent ? new Set(["product","service"])
+    : mediaIntent ? new Set(["movie","video","music","post","article","event","book","recipe","course"])
+      : new Set(["product","service","movie","video","music","post","article","event","book","recipe","course"]);
   const requestedCount = productIntent && !mediaIntent ? requestedProductCount(message) : 3;
   const budget = productIntent && !mediaIntent ? parseProductBudget(message) : null;
   const stop = new Set([
@@ -1108,13 +1106,8 @@ async function findWebsiteRecommendations(db: Db, workspaceId: string, websiteId
     .map((term) => term.endsWith("s") && term.length > 3 ? term.slice(0, -1) : term))).slice(0, 24);
   if (!terms.length && !browseIntent) return [];
 
-  const result = await db.from("website_content_items")
-    .select("id,item_type,name,description,image_url,item_url,price_text,source_page_url")
-    .eq("workspace_id", workspaceId)
-    .eq("website_id", websiteId)
-    .eq("source_verified", true)
-    .order("updated_at", { ascending: false })
-    .limit(300);
+  const result = await db.from("website_content_items").select("id,item_type,name,description,image_url,item_url,price_text,source_page_url")
+    .eq("workspace_id",workspaceId).eq("website_id",websiteId).eq("source_verified",true).order("updated_at",{ascending:false}).limit(300);
   if (result.error) {
     console.warn("[misma-widget] Verified website recommendations unavailable:", result.error.code || "unknown");
     return [];
