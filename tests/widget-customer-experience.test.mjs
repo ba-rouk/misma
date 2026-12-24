@@ -56,10 +56,10 @@ test("generic product discovery queries retain verified first-party matches", as
   assert.ok(start >= 0 && end > start, "findWebsiteRecommendations should exist");
   const finder = edge.slice(start, end);
 
-  assert.match(finder, /if \\(!terms\\.length && !browseIntent\\) return \\[\\]/);
-  assert.match(finder, /preferredTypes = productIntent/);
-  assert.match(finder, /item\\.score > 0 \\|\\| browseIntent/);
-  assert.match(finder, /\\.eq\\("source_verified", true\\)/);
-  assert.match(finder, /\\.eq\\("website_id", websiteId\\)/);
-  assert.match(finder, /\\.limit\\(300\\)/);
+  assert.ok(finder.includes("if (!terms.length && !browseIntent) return [];"));
+  assert.ok(finder.includes("preferredTypes.has(item.type)"));
+  assert.ok(finder.includes("item.score > 0 || browseIntent"));
+  assert.ok(finder.includes('.eq("source_verified", true)'));
+  assert.ok(finder.includes('.eq("website_id", websiteId)'));
+  assert.ok(finder.includes(".limit(300)"));
 });
