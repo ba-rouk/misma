@@ -36,7 +36,7 @@ test("customer product recommendations use requested counts and a single horizon
   assert.match(edge, /function parseProductBudget\(message: string\): ParsedProductPrice \| null/);
   assert.match(edge, /function extractRecommendationFacts\(/);
   assert.match(edge, /function isSafeRecommendationImage\(/);
-  assert.match(edge, /source_verified", true/);
+  assert.match(edge, /source_verified",\s*true/);
   assert.match(edge, /PRODUCT DISCOVERY:/);
   assert.match(edge, /Never print a CARDS line/);
 });
