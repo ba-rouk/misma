@@ -21,19 +21,32 @@ test("customer widget history polling preserves the reader's position", async ()
   assert.match(runtime, /data\.aiMessageId/);
 });
 
-test("customer widget shows up to three compact image-backed product cards", async () => {
+test("customer product recommendations use requested counts and a single horizontal carousel", async () => {
   const runtime = await read("../src/assets/misma-widget-runtime.js");
   const edge = await read("../supabase/functions/misma-widget/index.ts");
 
-  assert.match(runtime, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
-  assert.match(runtime, /Recommended from this website/);
+  assert.match(runtime, /misma-recommendations-track/);
+  assert.match(runtime, /flex-flow:row nowrap/);
+  assert.match(runtime, /items\.forEach\(function\(item\)/);
+  assert.doesNotMatch(runtime, /items\.slice\(0,3\)/);
   assert.match(runtime, /Price on request/);
-  assert.match(runtime, /items\.slice\(0,3\)/);
-  assert.match(edge, /function isWebsiteProductIntent\(message: string\): boolean/);
-  assert.match(edge, /const preferredTypes = productIntent && !mediaIntent/);
-  assert.match(edge, /item\.score>0\|\|browseIntent/);
-  assert.match(edge, /\.slice\(0,3\)\.map\(\(item\)=>/);
+  assert.match(runtime, /addFact\("Condition"/);
+  assert.match(edge, /function requestedProductCount\(message: string\): number/);
+  assert.match(edge, /\.slice\(0, requestedCount\)/);
+  assert.match(edge, /function parseProductBudget\(message: string\): ParsedProductPrice \| null/);
+  assert.match(edge, /function extractRecommendationFacts\(/);
+  assert.match(edge, /function isSafeRecommendationImage\(/);
+  assert.match(edge, /source_verified", true/);
   assert.match(edge, /PRODUCT DISCOVERY:/);
+  assert.match(edge, /Never print a CARDS line/);
+});
+
+test("vehicle structured data retains verified product attributes", async () => {
+  const edge = await read("../supabase/functions/misma-widget/index.ts");
+  assert.match(edge, /Brand: " \+ brand/);
+  assert.match(edge, /Model: " \+ model/);
+  assert.match(edge, /Year: " \+ year/);
+  assert.match(edge, /Condition: " \+ condition/);
 });
 
 test("generic product discovery queries are not rejected for having only stop words", async () => {
