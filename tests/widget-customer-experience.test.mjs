@@ -59,7 +59,7 @@ test("generic product discovery queries retain verified first-party matches", as
   assert.ok(finder.includes("if (!terms.length && !browseIntent) return [];"));
   assert.ok(finder.includes("preferredTypes.has(item.type)"));
   assert.ok(finder.includes("item.score > 0 || browseIntent"));
-  assert.ok(finder.includes('.eq("source_verified", true)'));
-  assert.ok(finder.includes('.eq("website_id", websiteId)'));
+  assert.ok(finder.includes('.eq("source_verified",true)'));
+  assert.ok(finder.includes('.eq("website_id",websiteId)'));
   assert.ok(finder.includes(".limit(300)"));
 });
