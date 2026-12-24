@@ -988,13 +988,13 @@ function requestedProductCount(message: string): number {
     return 300;
   }
 
-  const quantity = "(?:\\d{1,3}|a couple|a pair|a few|a dozen|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)";
+  const quantity = "(?:\\d{1,3}|a couple|a pair|a few|a dozen|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|thirty(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|forty(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|fifty(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|sixty(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|seventy(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|eighty(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|ninety(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?)";
   const units = "(?:products?|items?|vehicles?|cars?|automobiles?|suvs?|crossovers?|trucks?|pickups?|sedans?|vans?|motorcycles?|bikes?|options?|listings?|models?)";
   const countWithUnit = text.match(new RegExp("\\b(" + quantity + ")\\s+(?:(?:of|your|the|matching|available|different|best|top|used|new)\\s+)*" + units + "\\b", "i"));
   let requested = countWithUnit ? parseProductQuantity(countWithUnit[1]) : 0;
 
   if (!requested) {
-    const countAfterVerb = text.match(new RegExp("\\b(?:show|list|find|recommend|display|give|send|return)\\s+(?:me\\s+)?(" + quantity + ")\\b", "i"));
+    const countAfterVerb = text.match(new RegExp("\\b(?:show|list|find|recommend|display|give|send|return|need|want|looking for|would like|i'd like)\\s+(?:me\\s+)?(" + quantity + ")\\b", "i"));
     if (countAfterVerb) requested = parseProductQuantity(countAfterVerb[1]);
   }
   if (!requested || requested < 1 || requested > 1000) return 3;
@@ -1121,7 +1121,21 @@ async function findWebsiteRecommendations(db: Db, workspaceId: string, websiteId
   }
 
   const uniqueRows = deduplicateWebsiteRecommendationRows(result.data || []);
-  const matches = uniqueRows.map((row: AnyRecord) => {
+  type WebsiteRecommendationMatch = {
+    row: AnyRecord;
+    name: string;
+    description: string;
+    imageUrl: string;
+    price: string;
+    type: string;
+    score: number;
+    matchedTerms: string[];
+    priceValue: ParsedProductPrice | null;
+    facts: ReturnType<typeof extractRecommendationFacts>;
+    verifiedImage: boolean;
+    budgetFit?: "within" | "above";
+  };
+  const matches: WebsiteRecommendationMatch[] = uniqueRows.map((row: AnyRecord) => {
     const name = safeString(row.name, 240);
     const description = safeString(row.description, 1800);
     const imageUrl = safeString(row.image_url, 2048);
@@ -1141,7 +1155,7 @@ async function findWebsiteRecommendations(db: Db, workspaceId: string, websiteId
     };
   }).filter((item) => item.verifiedImage && preferredTypes.has(item.type) && (item.score > 0 || browseIntent));
 
-  let selected = matches;
+  let selected: WebsiteRecommendationMatch[] = matches;
   if (budget) {
     const comparable = matches.filter((item) => item.priceValue &&
       (!budget.currency || !item.priceValue.currency || item.priceValue.currency === budget.currency));
