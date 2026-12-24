@@ -52,7 +52,7 @@ test("vehicle structured data retains verified product attributes", async () => 
 test("generic product discovery queries retain verified first-party matches", async () => {
   const edge = await read("../supabase/functions/misma-widget/index.ts");
   const start = edge.indexOf("async function findWebsiteRecommendations(");
-  const end = edge.indexOf("\\nfunction detectWebsitePlatform", start);
+  const end = edge.indexOf("function detectWebsitePlatform", start);
   assert.ok(start >= 0 && end > start, "findWebsiteRecommendations should exist");
   const finder = edge.slice(start, end);
 
